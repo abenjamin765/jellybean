@@ -83,6 +83,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   let retargeting = false
   const retargets = new Set<Segment>()
   const cameraFit = new Set<Segment>() // camera fits may be taken over by the camera following their targets' layout
+  const tracking = new Set<Segment>() // …and that tracking may be taken over by the next camera cue
   // camera.fit keeps framing its targets (the union of their boxes) until the next camera cue
   type Follow = { nodes: Resolved[]; pad: number; maxZoom: number }
   let follow: Follow | undefined
@@ -176,7 +177,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         // finish no earlier than a camera move already under way
         const running = ['cx', 'cy', 'zoom'].map((k) => tracks[`camera:${k}`]?.segments.filter((g) => g.t0 <= t).at(-1)?.t1 ?? t)
         const t1 = Math.max(t + ld, ...running)
-        for (const [prop, to] of Object.entries(next)) write('camera', prop, { t0: t, t1, to, ease: 'layout' }, cueId)
+        for (const [prop, to] of Object.entries(next)) tracking.add(write('camera', prop, { t0: t, t1, to, ease: 'layout' }, cueId))
         end = Math.max(end, t1)
       }
     }
@@ -452,11 +453,12 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   // Finalize: sort, reject overlapping writes, and fill each segment's `from` with the value before it.
   for (const [key, tr] of Object.entries(tracks)) {
     // stable: segments starting together keep compile order, so the later write takes over
-    tr.segments.sort((a, b) => a.t0 - b.t0 || (retargets.has(a) && retargets.has(b) ? 0 : a.t1 - b.t1))
+    const handsOff = (prev: Segment, s: Segment) => (retargets.has(s) && (retargets.has(prev) || cameraFit.has(prev))) || (cameraFit.has(s) && tracking.has(prev))
+    tr.segments.sort((a, b) => a.t0 - b.t0 || (handsOff(a, b) || handsOff(b, a) ? 0 : a.t1 - b.t1))
     tr.segments.forEach((s, i) => {
       const prev = tr.segments[i - 1]
       const overlaps = prev && (s.t0 < prev.t1 || (s.t0 === prev.t0 && s.t1 === prev.t1))
-      if (overlaps && retargets.has(s) && (retargets.has(prev) || cameraFit.has(prev))) { s.from = sample({ base: tr.base, segments: tr.segments.slice(0, i) }, s.t0); return }
+      if (overlaps && handsOff(prev, s)) { s.from = sample({ base: tr.base, segments: tr.segments.slice(0, i) }, s.t0); return }
       if (overlaps) err('conflict', `${key} is written by cue ${prev.cue} (${prev.t0}–${prev.t1} ms) and cue ${s.cue} (${s.t0}–${s.t1} ms)`, key)
       s.from = prev ? prev.to : tr.base
     })

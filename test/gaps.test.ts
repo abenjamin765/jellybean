@@ -93,6 +93,22 @@ describe('camera.fit over several targets', () => {
     const gone = assertValid(compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: sequence(camera.fit(['a', 'b'], { pad: 40 }), morph('a', 'c')) }), { baseDir }))
     expect(cam(gone, gone.duration).cx).toBeCloseTo(union(gone, gone.duration, ['b']).cx, 2)
   })
+  it('a new camera cue hands off from the previous fit\'s tracking, even at the same instant as a relayout', () => {
+    // director thread: fit(a) is tracking; at t a relayout re-frames it while a new fit starts at the same t
+    for (const order of ['state-first', 'fit-first', 'short-fit'] as const) {
+      const step = order === 'state-first' ? [morph('a', 'c'), camera.fit('right', { pad: 40 })]
+        : order === 'short-fit' ? [morph('a', 'c'), camera.fit('right', { pad: 40, duration: 300 })] // ends before the relayout does
+        : [camera.fit('right', { pad: 40 }), morph('a', 'c')]
+      const c = compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: sequence(camera.fit(['left', 'right'], { pad: 40 }), parallel(...step), wait(300)) }), { baseDir })
+      expect(c.diagnostics, order).toEqual([])
+      const want = union(c, c.duration, ['right'])
+      for (const k of ['cx', 'cy', 'zoom'] as const) expect(cam(c, c.duration)[k], `${order} ${k}`).toBeCloseTo(want[k], 2)
+      // no jump at the hand-off
+      const t0 = c.cues.find((q) => q.action === 'camera' && q.target === 'right')!.t0
+      for (const k of ['cx', 'cy', 'zoom'] as const) expect(Math.abs(cam(c, t0 + 1)[k] - cam(c, t0 - 1)[k]), `${order} ${k}`).toBeLessThan(k === 'zoom' ? 0.01 : 2)
+      expect(JSON.stringify(compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: sequence(camera.fit(['left', 'right'], { pad: 40 }), parallel(...step), wait(300)) }), { baseDir }))).toBe(JSON.stringify(c))
+    }
+  })
   it('still rejects two camera cues fighting', () => {
     const c = compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: parallel(camera.fit('a'), camera.fit('b')) }), { baseDir })
     expect(c.diagnostics.map((d) => d.code)).toContain('conflict')

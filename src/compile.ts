@@ -88,6 +88,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   // camera.fit keeps framing its targets (the union of their boxes) until the next camera cue
   type Follow = { nodes: Resolved[]; pad: number; maxZoom: number; area?: [number, number, number, number] }
   let follow: Follow | undefined
+  const fits: { nodes: Resolved[]; t: number; d: number; path: string }[] = []
   const framing = (f: Follow, geomOf: (n: Resolved) => { box: Box; hidden?: boolean }) => {
     const gs = f.nodes.map(geomOf), shown = gs.filter((g) => !g.hidden)
     const bs = (shown.length ? shown : gs).map((g) => g.box) // a target that has gone (hidden, morphed away) stops counting
@@ -455,7 +456,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           const ids = [cue.fit].flat()
           const targets = ids.map((x) => target(x, path))
           if (!targets.length || targets.some((x) => !x)) return t
-          for (const node of targets) center(node!, t + d, path) // hidden-target check
+          fits.push({ nodes: targets as Resolved[], t, d, path }) // hidden-target check once every reveal is compiled
           follow = { nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? 2, area: cue.area }
           view = framing(follow, (n) => geom(n, t + d)) // frame where the targets will be when the move lands
         }
@@ -466,6 +467,16 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   }
 
   let end = run(script, 0, 'script')
+
+  // A camera fit may land on something being revealed during or just after the move (the reveal is often
+  // compiled after the fit): warn only when the target is still hidden then and stays hidden past REVEAL_GRACE.
+  const REVEAL_GRACE = 1000
+  for (const f of fits) for (const node of f.nodes) {
+    const land = f.t + f.d
+    if (!geom(node, land).hidden) continue
+    if (epochs.some((e) => e.t > f.t && e.t <= land + REVEAL_GRACE && e.boxes.get(node.id)?.hidden === false)) continue
+    center(node, land, f.path)
+  }
 
   // Tempo: one uniform time scale over everything the script produced (same as scaling every duration,
   // wait, stagger and typing interval), so pacing changes without touching choreography.

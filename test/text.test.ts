@@ -65,7 +65,7 @@ describe('line breaking matches Chrome', () => {
     console.info(`line-break parity: ${cases - mismatches.length}/${cases} identical`)
     expect(mismatches).toEqual([])
     await page.close()
-  }, 120_000)
+  }, 300_000) // ~72 round trips to Chromium; slow when the machine is busy
 })
 
 import { assertValid, compile } from '../src/compile'

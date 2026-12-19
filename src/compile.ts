@@ -3,6 +3,7 @@
 import { applyStates, index, layout } from './layout'
 import { createMeasurer, graphemes, type Measurer } from './text'
 import { bind, type ParamValues } from './params'
+import { sample } from './timeline'
 import { direct, resolveDirection, type Direction } from './direction'
 import { PAINT_PROPS, type Box, type Compiled, type Cue, type CueInfo, type Diagnostic, type Ease, type Resolved, type Segment, type Source, type StateOverride, type Track, type Value } from './model'
 
@@ -71,8 +72,16 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const write = (id: string, prop: string, seg: Omit<Segment, 'cue'>, cue: string, base?: Value) => {
     const key = `${id}:${prop}`
     const tr = (tracks[key] ??= { base: base ?? baseOf(id, prop), segments: [] })
-    tr.segments.push({ ...seg, t0: Math.round(seg.t0), t1: Math.round(seg.t1), to: typeof seg.to === 'number' ? r3(seg.to) : seg.to, cue })
+    const s: Segment = { ...seg, t0: Math.round(seg.t0), t1: Math.round(seg.t1), to: typeof seg.to === 'number' ? r3(seg.to) : seg.to, cue }
+    tr.segments.push(s)
+    if (retargeting) retargets.add(s)
   }
+  // Layout motion may be interrupted: a relayout or morph that starts while an earlier layout move on the
+  // same track is still running takes over from wherever that move is at that instant (evaluate already
+  // plays the latest-started segment). Every other overlap is still a conflict.
+  let retargeting = false
+  const retargets = new Set<Segment>()
+  const retargetable = <A extends unknown[], R>(f: (...a: A) => R) => (...a: A): R => { const was = retargeting; retargeting = true; try { return f(...a) } finally { retargeting = was } }
 
   // ---- layout epochs: the scene is re-laid-out at every state change. Epoch 0 is the render
   // structure; each later epoch only contributes boxes, which become bx/by/bw/bh/vis tracks.
@@ -109,7 +118,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
    * has passed over it, and content that replaces it swaps in only at the end of the move.
    * Outside a clip, leaving content clears first and entering content fades in as the space opens.
    */
-  const relayout = (t: number, ld: number, cueId: string, path: string, label: string, exclude = new Set<string>()) => {
+  const relayout = retargetable((t: number, ld: number, cueId: string, path: string, label: string, exclude: Set<string> = new Set()) => {
     const found: Diagnostic[] = []
     const relaid = layout(applyStates(src.stage, active, typed, forced), src.size, m, found)
     for (const f of found) {
@@ -124,8 +133,20 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     for (const [nid, g] of boxes) {
       const was = prev.get(nid)
       if (!was || !nodes.has(nid) || exclude.has(nid)) continue
+      // a node riding an earlier morph that is still in flight moves on that morph's clock, and the flying
+      // surface is re-aimed at the destination's new place, so they still land together
+      const f = flights.find((fl) => fl.t1 > t && fl.sb.has(nid))
+      const [t1, e]: [number, Ease] = f ? [f.t1, f.ease] : [t + ld, 'layout']
+      let moved = false
       for (const [prop, k] of Object.entries(BOX))
-        if (Math.abs(g.box[k] - was.box[k]) > 0.01) { write(nid, prop, { t0: t, t1: t + ld, to: g.box[k], ease: 'layout' }, cueId); end = Math.max(end, t + ld) }
+        if (Math.abs(g.box[k] - was.box[k]) > 0.01) { write(nid, prop, { t0: t, t1, to: g.box[k], ease: e }, cueId); end = Math.max(end, t1); moved = true }
+      if (f && moved && nid === f.b) {
+        const B = g.box, s = B.w / f.A.w
+        for (const [prop, k] of Object.entries(BOX)) write(f.a, prop, { t0: t, t1, to: B[k], ease: e }, cueId)
+        write(f.a, 'cs', { t0: t, t1, to: s, ease: e }, cueId)
+        write(f.a, 'ctx', { t0: t, t1, to: B.x - f.A.x * s, ease: e }, cueId)
+        write(f.a, 'cty', { t0: t, t1, to: B.y - f.A.y * s, ease: e }, cueId)
+      }
       if (!!g.own !== !!was.own) changes.push({ id: nid, entering: !g.own, clip: clipOf(nid) })
     }
     for (const ch of changes) {
@@ -140,7 +161,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     epochs.push({ t, boxes })
     epochs.sort((x, y) => x.t - y.t)
     return { end, boxes }
-  }
+  })
+  const flights: { a: string; b: string; sb: Set<string>; A: Box; t1: number; ease: Ease }[] = []
 
   /**
    * Shared-element morph: `a` becomes `b`, a different node elsewhere in the tree. a's surface
@@ -148,7 +170,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
    * transform and crossfade; at the end b's own surface takes over. Both are lifted above the scene
    * while in flight. The rest of the layout reflows (a's slot closes, b's opens) like any relayout.
    */
-  const morph = (a: Resolved, b: Resolved, t: number, d: number, ease: Ease, cueId: string, path: string) => {
+  const morph = retargetable((a: Resolved, b: Resolved, t: number, d: number, ease: Ease, cueId: string, path: string) => {
     const A = geom(a, t).box
     forced.set(a.id, true)
     forced.set(b.id, false)
@@ -156,6 +178,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const { boxes } = relayout(t, d, cueId, path, `morph ${a.id} → ${b.id}`, new Set([...sa, ...sb]))
     const B = boxes.get(b.id)!.box
     const t1 = t + d
+    flights.push({ a: a.id, b: b.id, sb, A, t1, ease })
     const seg = (to: Value, t0 = t, tt = t1, e: Ease = ease) => ({ t0, t1: tt, to, ease: tt === t0 ? 'step' as const : e })
     // a: surface to b's box/radius/fill; content mapped a → b; content out early; surface hands over at the end
     for (const [prop, k] of Object.entries(BOX)) write(a.id, prop, seg(B[k]), cueId)
@@ -187,7 +210,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     }
     for (const id of [a.id, b.id]) { write(id, 'lift', seg(1, t, t), cueId); write(id, 'lift', seg(0, t1, t1), cueId) }
     return t1
-  }
+  })
 
   const start: [number, number] = [W * 0.82, H * 0.86]
   const cursor: [number, number] = [...start]
@@ -396,11 +419,13 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
 
   // Finalize: sort, reject overlapping writes, and fill each segment's `from` with the value before it.
   for (const [key, tr] of Object.entries(tracks)) {
-    tr.segments.sort((a, b) => a.t0 - b.t0 || a.t1 - b.t1)
+    // stable: segments starting together keep compile order, so the later write takes over
+    tr.segments.sort((a, b) => a.t0 - b.t0 || (retargets.has(a) && retargets.has(b) ? 0 : a.t1 - b.t1))
     tr.segments.forEach((s, i) => {
       const prev = tr.segments[i - 1]
-      if (prev && (s.t0 < prev.t1 || (s.t0 === prev.t0 && s.t1 === prev.t1)))
-        err('conflict', `${key} is written by cue ${prev.cue} (${prev.t0}–${prev.t1} ms) and cue ${s.cue} (${s.t0}–${s.t1} ms)`, key)
+      const overlaps = prev && (s.t0 < prev.t1 || (s.t0 === prev.t0 && s.t1 === prev.t1))
+      if (overlaps && retargets.has(s) && retargets.has(prev)) { s.from = sample({ base: tr.base, segments: tr.segments.slice(0, i) }, s.t0); return }
+      if (overlaps) err('conflict', `${key} is written by cue ${prev.cue} (${prev.t0}–${prev.t1} ms) and cue ${s.cue} (${s.t0}–${s.t1} ms)`, key)
       s.from = prev ? prev.to : tr.base
     })
   }

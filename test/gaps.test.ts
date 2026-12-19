@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { assertValid, compile } from '../src/compile'
 import { sample } from '../src/timeline'
-import { column, cursor, morph, parallel, production, row, sequence, wait } from '../src/author'
+import { camera, column, cursor, morph, parallel, production, row, sequence, wait } from '../src/author'
 import { renderSVG } from '../src/render-svg'
 import type { Cue } from '../src/model'
 import { INTER, ShipRow } from '../src/props'
@@ -59,5 +59,42 @@ describe('cursor visibility', () => {
   it('warns when a hidden cursor clicks', () => {
     const c = compile(s(sequence(cursor.hide(), cursor.click('a'))), { baseDir })
     expect(c.diagnostics.map((d) => d.code)).toEqual(['hidden-cursor'])
+  })
+})
+
+describe('camera.fit over several targets', () => {
+  const W = 1000, H = 600
+  const stage = () => row({ gap: 300, pad: 60, align: 'start' },
+    column({ id: 'left', width: 200 }, ShipRow({ id: 'a', number: '#1', sub: 'one' })),
+    column({ id: 'right', width: 200, gap: 10 }, ShipRow({ id: 'b', number: '#2', sub: 'two' }), ShipRow({ id: 'c', number: '#3', sub: 'three', hidden: true })))
+  const cam = (c: ReturnType<typeof compile>, t: number) => { const v = evaluate(c, t).values; return { cx: v['camera:cx'] as number, cy: v['camera:cy'] as number, zoom: v['camera:zoom'] as number } }
+  const union = (c: ReturnType<typeof compile>, t: number, ids: string[]) => {
+    const bs = ids.map((id) => at(c, t, id))
+    const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y)), x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h))
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, zoom: Math.min(2, W / (x1 - x0 + 80), H / (y1 - y0 + 80)) }
+  }
+  const at = (c: ReturnType<typeof compile>, t: number, suffix: string) => { const [, n] = [...index(c.scene)].find(([id]) => id === suffix || id.endsWith(`.${suffix}`))!; return boxAt(n, evaluate(c, t).values) }
+  it('frames the union of the targets', () => {
+    const c = assertValid(compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: camera.fit(['a', 'b'], { pad: 40 }) }), { baseDir }))
+    const got = cam(c, c.duration), want = union(c, c.duration, ['a', 'b'])
+    for (const k of ['cx', 'cy', 'zoom'] as const) expect(got[k]).toBeCloseTo(want[k], 2)
+    expect(c.cues[0].target).toBe('a, b')
+  })
+  it('keeps framing them as layout changes, until the next camera cue', () => {
+    // a third row appears in the right column after the camera has landed: the union grows, the camera follows
+    const c = assertValid(compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: sequence(camera.fit(['left', 'right'], { pad: 40 }), wait(200), morph('a', 'c'), wait(500)) }), { baseDir }))
+    const t = c.duration - 1
+    const want = union(c, t, ['left', 'right'])
+    for (const k of ['cx', 'cy', 'zoom'] as const) expect(cam(c, t)[k]).toBeCloseTo(want[k], 2)
+    expect(cam(c, t).cy).not.toBeCloseTo(cam(c, 1100).cy, 0)
+    const reset = assertValid(compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: sequence(camera.fit(['a', 'right']), camera.reset(), morph('a', 'c')) }), { baseDir }))
+    expect(cam(reset, reset.duration)).toEqual({ cx: W / 2, cy: H / 2, zoom: 1 })
+    // a target that morphs away stops counting: only b remains framed
+    const gone = assertValid(compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: sequence(camera.fit(['a', 'b'], { pad: 40 }), morph('a', 'c')) }), { baseDir }))
+    expect(cam(gone, gone.duration).cx).toBeCloseTo(union(gone, gone.duration, ['b']).cx, 2)
+  })
+  it('still rejects two camera cues fighting', () => {
+    const c = compile(production({ size: [W, H], fonts: INTER, stage: stage(), script: parallel(camera.fit('a'), camera.fit('b')) }), { baseDir })
+    expect(c.diagnostics.map((d) => d.code)).toContain('conflict')
   })
 })

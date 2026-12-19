@@ -44,7 +44,7 @@ export const cursor = {
   show: (o: { duration?: number } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
 }
 export const camera = {
-  fit: (t: Targetish, o: { pad?: number; maxZoom?: number; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: tid(t), ...o }),
+  fit: (t: Targetish | Targetish[], o: { pad?: number; maxZoom?: number; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o }),
   reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
 }
 

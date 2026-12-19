@@ -316,7 +316,17 @@
               "$ref": "#/definitions/Ease"
             },
             "fit": {
-              "$ref": "#/definitions/Target"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Target"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Target"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "maxZoom": {
               "type": "number"

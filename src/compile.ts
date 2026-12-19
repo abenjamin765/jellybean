@@ -75,12 +75,24 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const s: Segment = { ...seg, t0: Math.round(seg.t0), t1: Math.round(seg.t1), to: typeof seg.to === 'number' ? r3(seg.to) : seg.to, cue }
     tr.segments.push(s)
     if (retargeting) retargets.add(s)
+    return s
   }
   // Layout motion may be interrupted: a relayout or morph that starts while an earlier layout move on the
   // same track is still running takes over from wherever that move is at that instant (evaluate already
   // plays the latest-started segment). Every other overlap is still a conflict.
   let retargeting = false
   const retargets = new Set<Segment>()
+  const cameraFit = new Set<Segment>() // camera fits may be taken over by the camera following their targets' layout
+  // camera.fit keeps framing its targets (the union of their boxes) until the next camera cue
+  type Follow = { nodes: Resolved[]; pad: number; maxZoom: number }
+  let follow: Follow | undefined
+  const framing = (f: Follow, geomOf: (n: Resolved) => { box: Box; hidden?: boolean }) => {
+    const gs = f.nodes.map(geomOf), shown = gs.filter((g) => !g.hidden)
+    const bs = (shown.length ? shown : gs).map((g) => g.box) // a target that has gone (hidden, morphed away) stops counting
+    const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y))
+    const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h))
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, zoom: Math.min(f.maxZoom, W / (x1 - x0 + f.pad * 2), H / (y1 - y0 + f.pad * 2)) }
+  }
   const retargetable = <A extends unknown[], R>(f: (...a: A) => R) => (...a: A): R => { const was = retargeting; retargeting = true; try { return f(...a) } finally { retargeting = was } }
 
   // ---- layout epochs: the scene is re-laid-out at every state change. Epoch 0 is the render
@@ -156,6 +168,17 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         : ch.entering ? [0, 0.12] : [0.6, 1] // revealed / covered by the moving edge
       write(ch.id, 'vis', { t0: t + ld * win[0], t1: t + ld * win[1], to: ch.entering ? 1 : 0, ease: ch.clip ? 'linear' : 'out' }, cueId)
       end = Math.max(end, t + ld * win[1])
+    }
+    if (follow) {
+      const f = follow
+      const next = framing(f, (n) => boxes.get(n.id) ?? { box: n.box }), was = framing(f, (n) => geom(n, t))
+      if ((['cx', 'cy', 'zoom'] as const).some((k) => Math.abs(next[k] - was[k]) > (k === 'zoom' ? 0.001 : 0.5))) {
+        // finish no earlier than a camera move already under way
+        const running = ['cx', 'cy', 'zoom'].map((k) => tracks[`camera:${k}`]?.segments.filter((g) => g.t0 <= t).at(-1)?.t1 ?? t)
+        const t1 = Math.max(t + ld, ...running)
+        for (const [prop, to] of Object.entries(next)) write('camera', prop, { t0: t, t1, to, ease: 'layout' }, cueId)
+        end = Math.max(end, t1)
+      }
     }
     if (epochs.some((e) => e.t > t)) diagnostics.push({ level: 'warning', code: 'layout-order', message: `${label} at ${Math.round(t)} ms is earlier than a layout change compiled before it; targets resolved in between used the older layout`, path })
     epochs.push({ t, boxes })
@@ -278,7 +301,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if ('wait' in cue) return t + cue.wait
     const id = `c${n++}`
     const end = action(cue, t, id, path)
-    cues.push({ id, action: cue.action, target: 'target' in cue ? cue.target : 'fit' in cue ? cue.fit : undefined, t0: Math.round(t), t1: Math.round(end) })
+    cues.push({ id, action: cue.action, target: 'target' in cue ? cue.target : 'fit' in cue ? [cue.fit].flat().join(', ') : undefined, t0: Math.round(t), t1: Math.round(end) })
     return end
   }
 
@@ -399,16 +422,17 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
       }
       case 'camera': {
         const d = cue.duration ?? 1100
-        let cx = W / 2, cy = H / 2, zoom = 1
+        let view = { cx: W / 2, cy: H / 2, zoom: 1 }
+        follow = undefined
         if (cue.fit) {
-          const node = target(cue.fit, path)
-          if (!node) return t
-          const pad = cue.pad ?? 48
-          ;[cx, cy] = center(node, t + d, path) // frame where the target will be when the move lands
-          const { box } = geom(node, t + d)
-          zoom = Math.min(cue.maxZoom ?? 2, W / (box.w + pad * 2), H / (box.h + pad * 2))
+          const ids = [cue.fit].flat()
+          const targets = ids.map((x) => target(x, path))
+          if (!targets.length || targets.some((x) => !x)) return t
+          for (const node of targets) center(node!, t + d, path) // hidden-target check
+          follow = { nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? 2 }
+          view = framing(follow, (n) => geom(n, t + d)) // frame where the targets will be when the move lands
         }
-        for (const [prop, to] of [['cx', cx], ['cy', cy], ['zoom', zoom]] as const) write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id)
+        for (const [prop, to] of Object.entries(view)) cameraFit.add(write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id))
         return t + d
       }
     }
@@ -432,7 +456,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     tr.segments.forEach((s, i) => {
       const prev = tr.segments[i - 1]
       const overlaps = prev && (s.t0 < prev.t1 || (s.t0 === prev.t0 && s.t1 === prev.t1))
-      if (overlaps && retargets.has(s) && retargets.has(prev)) { s.from = sample({ base: tr.base, segments: tr.segments.slice(0, i) }, s.t0); return }
+      if (overlaps && retargets.has(s) && (retargets.has(prev) || cameraFit.has(prev))) { s.from = sample({ base: tr.base, segments: tr.segments.slice(0, i) }, s.t0); return }
       if (overlaps) err('conflict', `${key} is written by cue ${prev.cue} (${prev.t0}–${prev.t1} ms) and cue ${s.cue} (${s.t0}–${s.t1} ms)`, key)
       s.from = prev ? prev.to : tr.base
     })

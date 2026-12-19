@@ -57,7 +57,7 @@ export function Results(o: { id: string; items: string[]; width?: number }) {
  * Parts: `summary`, `summary.thumb`, `summary.badge`, `detail`, `detail.fulfill`, `confirm`.
  * States: expanded, fulfilled.
  */
-export function OrderCard(o: { id: string; number: string; customer: string; items: { name: string; price: string }[]; total: string; widths?: [number, number, number] }) {
+export function OrderCard(o: { id: string; number: string; customer: string; items: { name: string; price: string }[]; total: string; widths?: [number, number, number]; shippedNote?: string }) {
   const [wc, we, wf] = o.widths ?? [380, 520, 440]
   const line = () => rect({ width: 'fill', height: 1, fill: theme.line })
   const priced = (id: string, label: string, price: string, weight = 400) =>
@@ -92,7 +92,7 @@ export function OrderCard(o: { id: string; number: string; customer: string; ite
         text({ id: 'label', text: 'Fulfill order', font: { size: 16, weight: 600 }, fill: theme.onAccent }))),
     row({ id: 'confirm', width: 'fill', gap: 10, align: 'center', hidden: true },
       rect({ width: 18, height: 18, radius: 9, fill: theme.success }),
-      text({ text: `Shipped to ${o.customer.split(' ')[0]} · arrives Thursday`, font: { size: 14 }, fill: theme.muted })),
+      text({ id: 'note', text: o.shippedNote ?? `Shipped to ${o.customer.split(' ')[0]} · arrives Thursday`, font: { size: 14 }, fill: theme.muted })),
   )
   const r = ref({ ...node, id: o.id })
   return { ...r, summary: r.part('summary'), fulfill: r.part('detail.fulfill'), badge: r.part('summary.badge') }

@@ -162,3 +162,22 @@ be at rest (not itself mid-transition).
   tick; encoders merge identical consecutive frames without changing timing.
 - **Standalone SVG:** text is outlined with fontkit (the layout measurer's shaping) instead of embedding fonts
   (~2.7 MB of TTF per frame) or relying on installed fonts.
+
+## Addendum (2026-12-19) — portable production, directions, engine gaps
+
+- **Parameters as placeholders, bound before layout.** `{{name}}` in any Source string, declared in
+  `source.params`. Alternatives rejected: functions (not data-only), JSON-pointer patch files (break when the
+  tree changes). Binding before layout means the representative changes go through the same measurement,
+  layout, targeting and overflow checks as hand edits.
+- **Theme = colour parameters.** No separate theming system: props paint with tokens, `production()` declares
+  them. One mechanism for brand copy and brand colour.
+- **Directions compile away.** A preset fills unset cue fields, adds holds and applies a uniform tempo after
+  compile; the output is explicit tracks (R11 "no hidden timing changes after compilation").
+- **Schema from types.** `ts-json-schema-generator` + Ajv; a test fails if the committed schema is stale.
+  Security does not depend on validation alone: the renderer escapes every interpolated value.
+- **Interruptible layout motion.** Evaluate already plays the latest-started segment, so a relayout or morph
+  may take over a running layout move; its `from` is the earlier segment's value at that instant. In-flight
+  morph destinations move on the morph's clock and the flight is re-aimed. Other overlaps stay errors.
+- **Camera follows its fit targets** until the next camera cue (union of boxes; hidden targets drop out).
+- **Numbering:** brief-4 hero numbers differ from the product brief's H01–H06. Hero 05 here = brief H04 REUSE
+  + R11 presets.

@@ -15,8 +15,9 @@ const rasterize = (c: Compiled, svg: string, baseDir: string, width?: number) =>
 
 export const frameTimes = (c: Compiled, fps = c.fps) => Array.from({ length: Math.floor((c.duration * fps) / 1000) + 1 }, (_, i) => (i * 1000) / fps)
 
-export function renderPNG(c: Compiled, t: number, baseDir: string): Buffer {
-  return rasterize(c, renderSVG(c, evaluate(c, t)), baseDir).asPng()
+/** `width` re-renders the vector frame at that width (same aspect), not a resample. */
+export function renderPNG(c: Compiled, t: number, baseDir: string, width?: number): Buffer {
+  return rasterize(c, renderSVG(c, evaluate(c, t)), baseDir, width).asPng()
 }
 
 // Worker body is plain JS so threads don't need a TS loader; it only rasterizes (SVG strings cost ~0.3 ms on the main thread).
@@ -67,9 +68,12 @@ export function renderStandaloneSVG(c: Compiled, t: number, baseDir: string): st
 export interface VideoReport { file: string; frames: number; fps: number; durationMs: number; msPerFrame: number; totalMs: number }
 
 /** H.264 MP4 (yuv420p, faststart): plays in browsers, PowerPoint, Keynote, Google Slides. */
-export async function renderMP4(c: Compiled, file: string, baseDir: string, opts: { fps?: number; crf?: number; workers?: number; onFrame?: (i: number, n: number) => void } = {}): Promise<VideoReport> {
+export async function renderMP4(c: Compiled, file: string, baseDir: string, opts: { fps?: number; crf?: number; workers?: number; width?: number; onFrame?: (i: number, n: number) => void } = {}): Promise<VideoReport> {
   const fps = opts.fps ?? c.fps
-  const [W, H] = c.size
+  // H.264 4:2:0 needs even dimensions
+  const even = (v: number) => 2 * Math.round(v / 2)
+  const W = even(opts.width ?? c.size[0]), H = even((W * c.size[1]) / c.size[0])
+  if (W !== c.size[0] && Math.abs(W / H - c.size[0] / c.size[1]) > 0.01) throw new Error(`--width ${W} gives ${W}×${H}, which distorts the ${c.size.join('×')} aspect`)
   const times = frameTimes(c, fps)
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(opts.crf ?? 16), '-preset', 'medium', '-movflags', '+faststart', file], { stdio: ['pipe', 'inherit', 'pipe'] })
@@ -78,9 +82,10 @@ export async function renderMP4(c: Compiled, file: string, baseDir: string, opts
   const done = new Promise<void>((ok, fail) => ff.on('close', (code) => (code === 0 ? ok() : fail(new Error(`ffmpeg exited ${code}: ${stderr}`)))))
   const t0 = performance.now()
   await eachFrame(c, times, baseDir, opts.workers, async (px, i) => {
+    if (px.length !== W * H * 4) throw new Error(`frame is ${px.length / 4 / H} px wide, expected ${W}`)
     if (!ff.stdin.write(px)) await new Promise((r) => ff.stdin.once('drain', r))
     opts.onFrame?.(i, times.length)
-  })
+  }, W === c.size[0] ? undefined : W)
   ff.stdin.end()
   await done
   const totalMs = performance.now() - t0

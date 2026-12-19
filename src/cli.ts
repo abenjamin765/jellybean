@@ -1,7 +1,7 @@
 // ui-motion CLI.
 //   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]
 // Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png|.svg, video.mp4|.webp|.gif.
-// --width scales WebP/GIF (held in memory); --fps defaults to the production's (GIF: 25).
+// --width re-renders PNG/MP4/WebP/GIF frames at that width (same aspect); --fps defaults to the production's (GIF: 25).
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
@@ -21,7 +21,14 @@ if (!input || input.startsWith('--')) {
   console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]')
   process.exit(2)
 }
+const KNOWN = ['out', 'png', 'svg', 'params', 'direction', 'inspect', 'fps', 'workers', 'width'], SWITCHES = ['mp4', 'webp', 'gif']
+for (let i = 1; i < args.length; i++) {
+  const name = args[i].slice(2)
+  if (!args[i].startsWith('--') || !(KNOWN.includes(name) || SWITCHES.includes(name))) { console.error(`unknown argument "${args[i]}"`); process.exit(2) }
+  if (KNOWN.includes(name)) i++
+}
 const baseDir = process.cwd()
+const width = flag('width') ? Number(flag('width')) : undefined
 const out = resolve(flag('out') ?? `out/${basename(input).replace(/\.\w+$/, '')}`)
 mkdirSync(out, { recursive: true })
 
@@ -47,7 +54,7 @@ report.files = [`${out}/production.json`, `${out}/poster.png`]
 
 for (const ms of (flag('png') ?? '').split(',').filter(Boolean).map(Number)) {
   const f = `${out}/frame-${ms}.png`
-  writeFileSync(f, renderPNG(c, ms, baseDir))
+  writeFileSync(f, renderPNG(c, ms, baseDir, width))
   ;(report.files as string[]).push(f)
 }
 for (const ms of (flag('svg') ?? '').split(',').filter(Boolean).map(Number)) {
@@ -71,12 +78,12 @@ const fps = flag('fps') ? Number(flag('fps')) : undefined
 const workers = flag('workers') ? Number(flag('workers')) : undefined
 const progress = (i: number, n: number) => i % 30 === 0 && process.stderr.write(`\rframe ${i}/${n}`)
 if (args.includes('--mp4')) {
-  report.mp4 = await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, onFrame: progress })
+  report.mp4 = await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, width, onFrame: progress })
   process.stderr.write('\n')
 }
 for (const format of ['webp', 'gif'] as const) {
   if (!args.includes(`--${format}`)) continue
-  report[format] = await renderAnimation(c, `${out}/video.${format}`, baseDir, { format, fps, workers, width: flag('width') ? Number(flag('width')) : undefined, onFrame: progress })
+  report[format] = await renderAnimation(c, `${out}/video.${format}`, baseDir, { format, fps, workers, width, onFrame: progress })
   process.stderr.write('\n')
 }
 console.log(JSON.stringify(report, null, 2))

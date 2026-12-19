@@ -1,18 +1,30 @@
 // H03 "Follow the object": one order travels through four representations — a summary card, its
 // detail view, a row in the Shipped list, and a notification on a second device — and never
 // stops being the same thing on screen.
+//
+// Every piece of copy is an exposed parameter (defaults below) and every colour is a theme token, so
+// the same production can be re-branded and re-themed from JSON: see examples/brands/*.json (hero 05).
 import { camera, column, cursor, group, morph, parallel, production, reveal, row, sequence, stagger, state, text, wait } from '../src/author'
 import { AppWindow, Headline, INTER, Notice, OrderCard, Phone, ShipRow, theme } from '../src/props'
+import { p } from '../src/params'
+
+const copy = {
+  headline: 'Follow the object.', app: 'Orders', order: '#4821', customer: 'Maya Chen', first: 'Maya',
+  item1: 'Linen overshirt', price1: '$84.00', item2: 'Canvas tote', price2: '$32.00', shipping: '$12.00', total: '$128.00',
+  eta: 'Thursday', date: 'Thursday, December 19',
+}
+const params = Object.fromEntries(Object.entries(copy).map(([k, v]) => [k, { type: 'string' as const, default: v }]))
 
 const card = OrderCard({
-  id: 'card', number: '#4821', customer: 'Maya Chen', total: '$128.00', widths: [370, 400, 380],
-  items: [{ name: 'Linen overshirt', price: '$84.00' }, { name: 'Canvas tote', price: '$32.00' }, { name: 'Shipping', price: '$12.00' }],
+  id: 'card', number: p('order'), customer: p('customer'), total: p('total'), widths: [370, 400, 380],
+  items: [{ name: p('item1'), price: p('price1') }, { name: p('item2'), price: p('price2') }, { name: 'Shipping', price: p('shipping') }],
+  shippedNote: 'Shipped to {{first}} · arrives {{eta}}',
 })
-const shipped = ShipRow({ id: 'r4821', number: '#4821', sub: 'Maya Chen · shipped just now', hidden: true })
-const notice = Notice({ id: 'n4821', title: 'Order #4821 shipped', body: 'Maya · arrives Thursday', hidden: true })
+const shipped = ShipRow({ id: 'r4821', number: p('order'), sub: '{{customer}} · shipped just now', hidden: true })
+const notice = Notice({ id: 'n4821', title: 'Order {{order}} shipped', body: '{{first}} · arrives {{eta}}', hidden: true })
 const label = (s: string) => text({ text: s, font: { size: 12, weight: 600 }, fill: theme.muted })
 
-const desk = AppWindow({ id: 'desk', title: 'Orders', width: 760, height: 520 },
+const desk = AppWindow({ id: 'desk', title: p('app'), width: 760, height: 520 },
   row({ id: 'board', width: 'fill', pad: 22, gap: 22 },
     column({ id: 'todo', width: 400, gap: 12 }, label('TO FULFIL'), card),
     column({ id: 'done', width: 'fill', gap: 12 }, label('SHIPPED'),
@@ -22,14 +34,14 @@ const desk = AppWindow({ id: 'desk', title: 'Orders', width: 760, height: 520 },
         ShipRow({ id: 'r4809', number: '#4809', sub: 'Ana Ruiz · Monday', tint: '#d9f2df' })))))
 const phone = Phone({ id: 'phone' },
   group({ width: 'fill', height: 36 }),
-  text({ text: 'Thursday, December 19', font: { size: 12, weight: 500 }, fill: theme.muted }),
+  text({ text: p('date'), font: { size: 12, weight: 500 }, fill: theme.muted }),
   notice,
   Notice({ id: 'n-older', title: 'Weekly summary', body: '38 orders this week', tint: '#cfe3ff' }))
 
-const headline = Headline({ id: 'headline', text: 'Follow the object.', size: 44 })
+const headline = Headline({ id: 'headline', text: p('headline'), size: 44 })
 
 export default production({
-  size: [1280, 720], fps: 60, background: '#eceef4', fonts: INTER, tail: 1000,
+  size: [1280, 720], fps: 60, background: theme.canvas, fonts: INTER, tail: 1000, params,
   stage: column({ align: 'center', gap: 26, pad: [40, 0, 0, 0] }, headline, row({ gap: 48, align: 'center' }, desk, phone)),
   script: sequence(
     wait(250),

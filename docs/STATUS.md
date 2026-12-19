@@ -6,12 +6,16 @@ _Last updated 2026-12-19 · branch `export-pipeline` (off `morph` ← `state-lay
 
 ```bash
 pnpm install
-pnpm test                                   # 39 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player
+pnpm test                                   # 64 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player, params/directions/schema, representative changes
 pnpm export examples/search.ts --mp4 --png 4200 --inspect 4200
 pnpm export examples/order.ts --mp4 --inspect 3300     # order card states → out/order/video.mp4
 pnpm export examples/follow.ts --webp --gif --width 640 --png 9000 --svg 9000   # animated WebP/GIF + static frames
 pnpm export examples/follow.ts --mp4                   # H03 "Follow the object" → out/follow/video.mp4 (~30 s on 9 workers; --workers n, 1 = serial)
                                             # → out/search/{production.json, poster.png, frame-4200.png, video.mp4} + JSON report
+pnpm export examples/follow.ts --params examples/brands/fernhill.json --direction tutorial --mp4   # hero 05: re-branded, re-themed, tutorial pacing
+pnpm export out/follow/source.json --params '{"accent":"#e5484d"}' --png 5000   # the portable JSON form, schema-checked
+pnpm export examples/follow.ts --png 5000 --width 1920 # same-aspect output size change (PNG/MP4/WebP/GIF)
+pnpm schema                                 # regenerate schema/*.schema.json from src/model.ts
 pnpm dev                                    # player at http://localhost:5173/player.html (run the export first)
 pnpm experiments                            # Phase 0 rendering spike → experiments/out/results.json
 node baseline/stageshow/film.mjs            # Stageshow baseline → out/baseline-stageshow/baseline.mp4
@@ -68,6 +72,31 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 - `--svg ms,…` (`renderStandaloneSVG`): self-contained SVG frames with text outlined from the production's own fonts
   (same fontkit shaping as layout), so they render identically with no fonts installed. `--png` unchanged.
 
+**Phase 4 portable production** (branch `export-pipeline`)
+- Exposed parameters: `{{name}}` anywhere in a Source, declared in `source.params` (string/number/color, default,
+  range), bound before layout (`src/params.ts`). A string that is exactly one placeholder takes the value's type.
+- Theme tokens: every prop colour is a `theme.*` token (`src/theme.ts`), declared by `production()` as a colour
+  parameter with the default theme, so any production re-themes from JSON. Default output is pixel-identical.
+- Direction presets (R11, `src/direction.ts`): `commercial`, `tutorial`. Tempo (uniform time scale), motion
+  ease, reveal defaults, holds after actions, camera zoom. Presets only fill what a cue leaves unset; tempo and
+  holds apply everywhere; override by spreading a preset. Compiled output records the direction and is explicit.
+- JSON Schema generated from `src/model.ts` (`schema/`), Ajv validation of JSON input in the CLI
+  (`src/validate.ts`); patterns for colours, ids, path data and font paths (relative, no URL, no `..`). The
+  renderer escapes every interpolated attribute value, so the player is safe even with unvalidated JSON.
+- CLI: `--params file|json`, `--direction`, writes `source.json`; unknown arguments are rejected (exit 2).
+- **Hero 05** (brief-4 numbering; brief H04 REUSE + R11): `examples/follow.ts` with all copy parameterised and
+  `examples/brands/fernhill.json` (new brand, euro prices, longer copy, dark theme), each performed with both
+  presets → `docs/hero05-contact-sheet.png` (rows: default/commercial, fernhill/commercial, default/tutorial,
+  fernhill/tutorial; columns: the same six cue ends).
+
+**Engine gaps for the director thread** (branch `export-pipeline`)
+- Overlapping morphs into one container: layout moves can be taken over mid-flight (the later move starts from
+  the earlier one's value at that instant); a morph whose destination moves mid-flight is re-aimed and still
+  lands on it. Other overlaps remain `conflict` errors.
+- `cursor.hide()` / `cursor.show()` (fade, default 250 ms); `hidden-cursor` warning on click/drag while hidden.
+- `camera.fit([a, b, …])`: frames the union of the targets; keeps framing them through relayouts and morphs until
+  the next camera cue (hidden targets drop out). `examples/order.ts` now re-centres on the collapsing card.
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
@@ -79,6 +108,11 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 | Animated WebP/GIF: size, frames, timing, loop | `test/export.test.ts`: libvips read-back of width, page height, loop 0, delay sum = reported duration (within one tick of frames × 1/fps); last page equals the directly rasterized final frame (WebP error < 0.01/255, GIF < 3/255). follow.ts at 640 px: WebP 783 frames @60 fps → 3.1 MB, 14 s; GIF 326 frames @25 fps → 2.5 MB, 12 s; both 13.04–13.05 s long. Identical consecutive frames are merged by the encoders (585 / 252 stored frames). Mid-animation frames decoded in Chromium (WebCodecs ImageDecoder) look clean. |
 | Lossy animated WebP is not good enough for UI | q90 lossy streaks flat areas (mean error 2.36/255, worst 5.25, visible in Chromium); near-lossless 0.34; lossless 0 at +30 % bytes → lossless is the default |
 | Standalone SVG frames | test: no `<text>` left; rendered with no fonts it matches the font-backed PNG (mean error < 0.05/255); follow frames SSIM 0.99998 |
+| Parameters, theme, presets | `test/portable.test.ts`: typed binding and errors (unknown, wrong type, out of range, undeclared); re-theme keeps every box and cue; commercial/tutorial keep the cue list (duration 10.6 s vs 19.6 s on follow); tempo 2 doubles every cue time (±1 ms); presets don't override explicit cue values; holds add exactly hold × tempo |
+| Schema & safety | schemas match a fresh generation; follow Source and Compiled validate; rejected: `../` and URL font paths, script in a colour, unknown props, unknown actions, script in path data; renderer escapes a malicious background |
+| Hero 05 | all four brand × direction combinations compile with zero diagnostics and identical cue lists (`test/portable.test.ts`); contact sheet `docs/hero05-contact-sheet.png` |
+| Overlapping morphs | `test/gaps.test.ts`: no conflicts; final boxes equal the static layout; each flight lands on its destination although it moved mid-flight; no box track moves more than 4 px in 1 ms. Reverting either fix fails a test. |
+| Cursor visibility, multi-target camera | `test/gaps.test.ts`: opacity 0 → fade → 1 → 0, cursor absent from SVG while hidden; union framing; re-framing after a layout change; reset stops following; overlapping camera cues still conflict |
 | Shadow region change is invisible | frames 5000/7500/9500 identical to before; frame 3000 SSIM 0.99998 (PSNR 73 dB) |
 | H01 click aims at a named part after it moves/resizes | test "H01…" (two layouts, cursor lands on each field center) |
 | H05 inspect any moment | `pnpm export … --inspect 4200` prints active cues, camera, cursor, bounds |
@@ -115,6 +149,17 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 Honest reading: story code is 56 % smaller; counting the props we had to write for this story, total is ~equal
 (78 vs 64). The 50 % target is met only once props are reused across productions — not yet demonstrated.
 
+## Representative changes (H04), `test/changes.test.ts`
+
+| Change | Automatic? | What happens |
+|---|---|---|
+| Longer headline | Yes | Re-measured with the bundled font, re-laid-out, everything re-aimed; a headline wider than the stage → `overflow` warning |
+| Resized / moved target | Yes | The cursor lands on the new centre (tested at two positions and widths) |
+| Replaced collection contents | Yes, within limits | Rows and container re-lay-out; cues on rows that still exist resolve; a cue on a row that no longer exists → `missing-target` error |
+| Theme change | Yes | Paint only: identical boxes, cue list and timing |
+| Output size, same aspect | Yes | `--width` re-renders the vector frames (PNG, MP4, WebP, GIF); verified 320×180 → 640×360 PNG and MP4 |
+| Output size, new aspect | **No** | Compiles and keeps the choreography, but the stage re-lays-out at native pixel size (no responsive scaling); content that no longer fits → `overflow` (1280×720 production at 720×1280) |
+
 ## Risks / known gaps
 
 - H03 met for the reference production: card → detail → confirmation → list row → phone notification. Not yet:
@@ -125,7 +170,11 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
   medium) shares the same cores.
 - A state change placed in a later `parallel` branch but earlier in time gives a `layout-order` warning rather
   than re-resolving earlier targets.
-- **No JSON Schema/Ajv yet** (R06); compiled JSON is validated structurally by the compiler only. Player trusts input.
+- The player does not run the schema (it would add Ajv to the bundle); it relies on renderer escaping. Validate
+  packages with the CLI before publishing. No size caps on packages yet.
+- New-aspect output is not responsive: an author must provide a layout per aspect (or a parameterised one).
+- Brand durations differ slightly (cursor travel depends on where things are): 10.63 s vs 10.69 s commercial.
+- Theme tokens cover the prop library; literal content tints (`#cfe3ff` thumbnails) are content, not theme.
 - **No images** node type yet (R01). No z-order control beyond tree order.
 - Cursor targets the layout box at rest; a target mid-animation (e.g. sliding in) is aimed at its final place.
 - Camera zoom interpolates linearly in scale (fine ≤2×; use log-space for big zooms); no edge clamping.
@@ -137,8 +186,9 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 
 ## Next steps
 
-1. Phase 2 hardening: JSON Schema for Source/Compiled + Ajv validation in CLI and player; reverse-seek property tests over random productions.
-2. `image` node; explicit z-order; height-aware morph content.
-3. More props (button, toast, list, card) and `drag`; direction presets compiled to explicit cues (R11).
-4. Contact sheet CLI.
-5. Two more reference productions (commercial, looping) to test reuse and the 50 % claim.
+1. Hero moments 01 (interface assembles itself), 04 (impossible interface), 06 (embed + seek + every format from one source).
+2. Reverse-seek property tests over random productions; package size caps.
+3. `image` node; explicit z-order; height-aware morph content.
+4. More props (button, toast, list, card); a `loop` direction preset.
+5. Contact sheet CLI.
+6. Two more reference productions (commercial, looping) to test reuse and the 50 % claim.

@@ -114,3 +114,14 @@ describe('JSON Schema (R06)', () => {
     expect(renderSVG(evil, evaluate(evil, 0))).not.toMatch(/<image|onerror="/)
   })
 })
+
+describe('hero 05: one production, re-branded and re-themed, two directions', () => {
+  it('every combination compiles cleanly and performs the same choreography', () => {
+    const brand = JSON.parse(readFileSync(join(baseDir, 'examples/brands/fernhill.json'), 'utf8'))
+    const all = [undefined, brand].flatMap((params) => ['commercial', 'tutorial'].map((direction) => compile(JSON.parse(JSON.stringify(follow)), { baseDir, params, direction })))
+    for (const c of all) expect(c.diagnostics).toEqual([])
+    for (const c of all) expect(choreography(c)).toEqual(choreography(all[0]))
+    expect(find(all[2], 'desk.bar.title').text).toBe('Fernhill Dispatch')
+    expect(all[1].duration / all[0].duration).toBeGreaterThan(1.6) // tutorial vs commercial pacing
+  }, 30_000)
+})

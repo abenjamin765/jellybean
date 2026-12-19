@@ -512,6 +512,15 @@
         "fill": {
           "$ref": "#/definitions/Color"
         },
+        "fit": {
+          "description": "Image only: cover (fill the box, crop; default), contain (fit inside, letterbox) or fill (stretch). Corners follow `radius`; radius ≥ half the size is a circle.",
+          "enum": [
+            "cover",
+            "contain",
+            "fill"
+          ],
+          "type": "string"
+        },
         "font": {
           "additionalProperties": false,
           "properties": {
@@ -617,6 +626,11 @@
         "shadow": {
           "$ref": "#/definitions/Shadow"
         },
+        "src": {
+          "description": "Image only: a bundled image (png or jpg; resvg can't decode webp), relative like fonts: no URLs, no absolute paths, no `..`. Needs width and height.",
+          "pattern": "^(?![/\\\\])(?![a-zA-Z][\\w+.-]*:)(?!.*\\.\\.)[\\w./ -]+\\.(png|jpe?g)$",
+          "type": "string"
+        },
         "states": {
           "additionalProperties": {
             "additionalProperties": {
@@ -650,7 +664,8 @@
             "group",
             "rect",
             "text",
-            "path"
+            "path",
+            "image"
           ],
           "type": "string"
         },

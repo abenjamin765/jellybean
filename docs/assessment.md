@@ -105,7 +105,7 @@ The library is young, and a fourth genre (say, a mobile onboarding flow or a dat
 
 **7. Known engine limits** (from `docs/STATUS.md`, still open):
 
-- no image node
+- images are PNG/JPEG only (no WebP in resvg) and need an explicit size
 - no z-order beyond tree order
 - the cursor aims at a target's resting box, not where it is mid-animation
 - layouts are not responsive to a new aspect ratio (portrait reports `overflow`)

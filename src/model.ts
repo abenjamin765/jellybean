@@ -23,7 +23,7 @@ export interface Font {
 export interface Node {
   /** @pattern ^[\w-]+$ */
   id?: string
-  type: 'group' | 'rect' | 'text' | 'path'
+  type: 'group' | 'rect' | 'text' | 'path' | 'image'
   // layout: a node with `layout` stacks its children; otherwise children sit at their x/y
   layout?: { dir: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; /** Main-axis placement of the stack's content (default start). */ justify?: 'start' | 'center' | 'end' }
   x?: number
@@ -62,6 +62,11 @@ export interface Node {
    * whose resolved boxes are interpolated.
    */
   states?: Record<string, Record<string, StateOverride>>
+  /** Image only: a bundled image (png or jpg; resvg can't decode webp), relative like fonts: no URLs, no absolute paths, no `..`. Needs width and height.
+   *  @pattern ^(?![/\\])(?![a-zA-Z][\w+.-]*:)(?!.*\.\.)[\w./ -]+\.(png|jpe?g)$ */
+  src?: string
+  /** Image only: cover (fill the box, crop; default), contain (fit inside, letterbox) or fill (stretch). Corners follow `radius`; radius ≥ half the size is a circle. */
+  fit?: 'cover' | 'contain' | 'fill'
   /** Text only: how the words are performed when revealed by word or typed (src/score.ts). The text stays plain text. */
   score?: ScoreMark[]
   children?: Node[]
@@ -174,6 +179,8 @@ export interface Compiled {
   duration: Ms
   background: Color
   fonts: Font[]
+  /** Every image `src` in the scene (for publishing and preloading). */
+  images?: string[]
   poster: Ms
   scene: Resolved
   cursor: { start: [number, number] }

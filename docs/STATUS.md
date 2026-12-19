@@ -146,6 +146,8 @@ measurements).
 
 ## Verified capabilities (evidence)
 
+- **Images** (`test/images.test.ts`, fixtures generated with sharp): cover crops to the centre, contain letterboxes, fill stretches, radius rounds, `Avatar` is a circle (pixel checks on the resvg export); the browser player, served from a `publish` folder, matches the export at SSIM 0.9994; standalone SVG frames embed data URIs; URLs, absolute paths, `..`, data URIs, SVG and WebP sources are rejected; a missing file warns.
+
 - **Text score** (`test/score.test.ts`, `examples/score.ts`): a recruiter message typed with rest/rush/stress/hold differs from the plain run exactly where marked (+650 ms before "Your", ≈0.5× through the burst, 1.6× on "quick", +900 ms before the send click) and is identical elsewhere; no score or `[]` compiles to identical tracks. Direction presets supply amounts; punctuation prosody pauses after "applying!" (full) and "Maya," (half). A scored headline reveal: rest/hold gaps, rush halves the stagger, a reveal group shares a start, stress overshoots to 1.08 and settles, soften settles at 0.72; the poster shows the whole headline as plain words. Unknown words/cues and backwards ranges are errors; `soften`/`enter` in typing warn.
 - **camera.fit on a target about to be revealed** (`test/camera-reveal.test.ts`): no `hidden-target` warning when the reveal is with, during or right after the move; the camera ends on the revealed box even when the reveal shifts it; still warns for targets that stay hidden.
 
@@ -234,7 +236,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 - New-aspect output is not responsive: an author must provide a layout per aspect (or a parameterised one).
 - Brand durations differ slightly (cursor travel depends on where things are): 10.63 s vs 10.69 s commercial.
 - Theme tokens cover the prop library; literal content tints (`#cfe3ff` thumbnails) are content, not theme.
-- **No images** node type yet (R01). No z-order control beyond tree order.
+- Images are PNG/JPEG only (resvg can't decode WebP) and need an explicit size. No z-order control beyond tree order.
 - Cursor targets the layout box at rest; a target mid-animation (e.g. sliding in) is aimed at its final place.
 - Camera zoom interpolates linearly in scale (fine ≤2×; use log-space for big zooms); no edge clamping.
 - 60 fps playback not yet measured on a documented machine (the in-app browser pane throttled rAF to 30 Hz). `evaluate+renderSVG+innerHTML` ≈ 0.1 ms per call measured in-page, excluding paint.
@@ -247,7 +249,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 
 1. PowerPoint / Google Slides / Keynote smoke tests of the MP4 in the real apps (needs a person); Google Docs poster link.
 2. Reverse-seek property tests over random productions; package size caps.
-3. `image` node; explicit z-order; height-aware morph content.
+3. Explicit z-order; height-aware morph content.
 4. More props (button, toast, list, card); a `loop` direction preset.
 5. Contact sheet CLI.
 6. Two more reference productions (commercial, looping) to test reuse and the 50 % claim.

@@ -19,6 +19,8 @@ export const group = (o: Common, ...children: (Node | Ref)[]): Node => ({ type: 
 export const rect = (o: Common, ...children: (Node | Ref)[]): Node => ({ type: 'rect', ...o, children: children.map(asNode) })
 export const text = (o: Common & { text: string; font: Node['font'] }): Node => ({ type: 'text', ...o })
 export const path = (o: Common & { d: string }): Node => ({ type: 'path', ...o })
+/** A bundled image (png/jpg) in a box of its own size. `fit`: cover (default), contain, fill; `radius` rounds or circles it. */
+export const image = (o: Common & { src: string; width: number; height: number; fit?: 'cover' | 'contain' | 'fill' }): Node => ({ type: 'image', ...o })
 type StackOpts = Common & { gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; justify?: 'start' | 'center' | 'end'; kind?: 'group' | 'rect' }
 const stack = (dir: 'row' | 'column') => ({ gap, pad, align, justify, kind = 'group', ...o }: StackOpts, ...children: (Node | Ref)[]): Node =>
   ({ type: kind, ...o, layout: { dir, gap, pad, align, justify }, children: children.map(asNode) })

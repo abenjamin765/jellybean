@@ -1,6 +1,7 @@
 // Offline export: evaluate → renderSVG → resvg (no browser) → PNG or raw RGBA piped to FFmpeg.
 import { Resvg } from '@resvg/resvg-js'
 import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { createRequire } from 'node:module'
@@ -15,11 +16,20 @@ import type { Compiled } from './model'
 // declared 'Brand Sans' 600 italic → whatever 'BrandSans-SemiBoldItalic.ttf' calls itself.
 const measurers = new WeakMap<Compiled, Measurer>()
 const measurerOf = (c: Compiled, baseDir: string) => { let m = measurers.get(c); if (!m) measurers.set(c, (m = createMeasurer(c.fonts, baseDir))); return m }
+// images are embedded as data URIs: resvg gets the same bytes with no file lookups, and standalone SVG frames are self-contained
+const uris = new Map<string, string>()
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+const dataUri = (baseDir: string) => (src: string) => {
+  const file = resolve(baseDir, src)
+  let u = uris.get(file)
+  if (!u) uris.set(file, (u = `data:${MIME[src.split('.').pop()!.toLowerCase()]};base64,${readFileSync(file).toString('base64')}`))
+  return u
+}
 const RUN = /font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)"( font-style="italic")?/g
 /** The frame's SVG with font families as the font files name them (for resvg). */
 export function exportSVG(c: Compiled, t: number, baseDir: string) {
   const m = measurerOf(c, baseDir)
-  return renderSVG(c, evaluate(c, t)).replace(RUN, (all, family, size, weight, italic) =>
+  return renderSVG(c, evaluate(c, t), { href: dataUri(baseDir) }).replace(RUN, (all, family, size, weight, italic) =>
     all.replace(`font-family="${family}"`, `font-family="${m.fileFamily({ family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal' }).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`))
 }
 const resvgOpts = (c: Compiled, baseDir: string, width?: number) => ({ font: { fontFiles: c.fonts.map((f) => resolve(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0] ? measurerOf(c, baseDir).fileFamily({ ...c.fonts[0], size: 16 }) : undefined }, fitTo: width ? { mode: 'width' as const, value: width } : { mode: 'original' as const } })
@@ -72,7 +82,7 @@ const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').repla
 /** A self-contained SVG frame: same as the player's frame, with text outlined from the production's fonts so it renders identically without them installed. */
 export function renderStandaloneSVG(c: Compiled, t: number, baseDir: string): string {
   const m = measurerOf(c, baseDir)
-  return renderSVG(c, evaluate(c, t)).replace(
+  return renderSVG(c, evaluate(c, t), { href: dataUri(baseDir) }).replace(
     /<text x="([^"]+)" y="([^"]+)" font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)"( font-style="italic")? (.*?) xml:space="preserve">(.*?)<\/text>/g,
     (_, x, y, family, size, weight, italic, attrs, text) => `<path transform="translate(${x} ${y})" d="${m.outline(unesc(text), { family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal' })}" ${attrs}/>`)
 }

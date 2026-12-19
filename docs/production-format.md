@@ -39,7 +39,8 @@ Both schemas are generated from `src/model.ts` (`pnpm schema`). The CLI validate
 
 ```jsonc
 {
-  "type": "group" | "rect" | "text" | "path",
+  "type": "group" | "rect" | "text" | "path" | "image",
+  "src": "assets/img/maya.jpg", "fit": "cover",   // image only: relative png/jpg (fonts' path rules); cover | contain | fill
   "id": "field",                         // local; full ids are dotted paths (app.body.field)
   "layout": { "dir": "row" | "column", "gap": 12, "pad": [0, 18, 0, 18], "align": "center", "justify": "center" },
   "x": 0, "y": 0, "width": 640 | "fill", "height": 56,
@@ -118,6 +119,7 @@ Actions (targets are full ids or unique suffixes):
 
 ### What the compiled fields mean
 
+- **`images`** lists every image `src` in the scene (the player preloads them, `publish` copies them).
 - **`scene`** is the laid-out tree with absolute boxes, full ids and text metrics (graphemes, advances, baseline of the first line, and for wrapped text `wrap: { width, lineHeight, align }`; renderers break the shown graphemes into lines with `src/lines.ts`).
 - **`tracks`** are keyed `<node id>:<prop>`, or `camera:cx|cy|zoom` and `cursor:x|y|opacity|press`.
   - Each track has a `base` value and time-ordered `segments`.

@@ -17,6 +17,7 @@ Imports used by the examples:
 | `rect(opts, ...children)` | A painted box |
 | `text({ text, font: { size, weight, style, family, lineHeight }, fill })` | Text, measured at compile time with the production's fonts. One line unless it wraps: `maxWidth` wraps and shrinks the box to the widest line; a numeric `width` wraps to exactly that width. `textAlign` (start/center/end), `maxLines` (clamps with an ellipsis), `\n` forces a break. Line breaks match Chrome (`white-space: pre-line`) |
 | `path({ d, width, height, stroke })` | SVG path data in the node's own box |
+| `image({ src, width, height, fit, radius })` | A bundled PNG or JPEG (relative path inside the project, like fonts: no URLs, absolute paths or `..`; resvg can't decode WebP). `fit`: `cover` (default, crops to the centre), `contain` (letterbox), `fill` (stretch). `radius` rounds the corners; radius ≥ half the size is a circle. Export embeds the bytes as data URIs; the player loads them from `assets` and `publish` copies them |
 | `ref(node)` | A handle with `.id` and `.part('a.b')` for targeting parts |
 
 Common options for any node:
@@ -105,6 +106,7 @@ production({ size, fps?, background?, seed?, fonts, stage, script, tail?, poster
 
 | Prop | Parts / states |
 |---|---|
+| `Avatar({ id, src, size })` | A round, cover-fitted profile picture (default 48 px) |
 | `Headline({ id, text, size })` | Text, splittable by word for `reveal(…, { by: 'word' })` |
 | `SearchBar({ id, placeholder, width })` | `.field`, `.query`; state `focused` |
 | `Results({ id, items, width })` | `.row(i)`; row state `picked` |
@@ -169,6 +171,9 @@ It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments
 | `missing-target`, `ambiguous-target` | error | A cue's target id matches nothing, or several things |
 | `missing-state` | error | `state(t, name)` where the node has no such state |
 | `type-target` | error | `type` on a node that is not text |
+| `image-src` | error | An image `src` that is not a relative `.png`/`.jpg` path inside the project |
+| `image-size` | error | An image without a numeric width and height |
+| `missing-image` | warning | An image file that isn't in the project folder |
 | `score-token` | error | A score mark names a word the text doesn't have, or a range that runs backwards |
 | `score-cue` | error | An unknown score cue |
 | `score-ignored` | warning | `soften` or `enter` in a typing score (they only shape reveals) |

@@ -4,6 +4,9 @@ import { graphemes, type Measurer } from './text'
 import { breakLines, visibleEnd } from './lines'
 import type { Box, Diagnostic, Node, Pad, Resolved } from './model'
 
+/** Same rule as font files (schema pattern on Node.src). */
+export const IMAGE_SRC = /^(?![/\\])(?![a-zA-Z][\w+.-]*:)(?!.*\.\.)[\w./ -]+\.(png|jpe?g)$/
+
 const pads = (p: Pad = 0) => (typeof p === 'number' ? [p, p, p, p] : p)
 
 // Named nodes extend the address prefix; anonymous wrappers are transparent to addressing
@@ -108,6 +111,10 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
     const out: Resolved = { ...paint, id, box, children: [] }
     if (hidden) out.hidden = true
     if (n.screen && parentId !== 'stage') diagnostics.push({ level: 'warning', code: 'screen-nested', message: `"${id}" is marked screen but is not a direct child of the stage; it moves with the camera`, path: id })
+    if (n.type === 'image') {
+      if (!n.src || !IMAGE_SRC.test(n.src)) diagnostics.push({ level: 'error', code: 'image-src', message: `"${id}": image src ${JSON.stringify(n.src)} must be a relative path to a .png or .jpg inside the project (no URLs, absolute paths or ..)`, path: id })
+      if (typeof n.width !== 'number' || typeof n.height !== 'number') diagnostics.push({ level: 'error', code: 'image-size', message: `"${id}": an image needs a numeric width and height`, path: id })
+    }
     if (n.type === 'text') {
       const f = n.font ?? { size: 16 }
       const t = shape(n)

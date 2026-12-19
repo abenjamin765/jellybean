@@ -15,10 +15,10 @@ export async function playerBundle(): Promise<string> {
 
 export async function publish(c: Compiled, out: string, baseDir: string, o: { title: string; description: string }) {
   writeFileSync(join(out, 'player.js'), await playerBundle())
-  for (const f of c.fonts) { // same relative paths as in the production, so `assets="./"` resolves them
-    const to = join(out, f.src)
+  for (const src of [...c.fonts.map((f) => f.src), ...(c.images ?? [])]) { // same relative paths as in the production, so `assets="./"` resolves them
+    const to = join(out, src)
     mkdirSync(dirname(to), { recursive: true })
-    copyFileSync(resolve(baseDir, f.src), to)
+    copyFileSync(resolve(baseDir, src), to)
   }
   const downloads = [['video.mp4', 'MP4 (H.264) · slides, social'], ['video.webp', 'Animated WebP · web loops'], ['video.gif', 'GIF · legacy embeds'], ['poster.png', 'Poster PNG · documents, thumbnails']]
     .filter(([f]) => existsSync(join(out, f)))
@@ -35,5 +35,5 @@ h1{font-size:20px;margin:0 0 16px}ul{padding:0;list-style:none;display:flex;gap:
 <ul>${downloads.map(([f, label]) => `<li><a href="${f}" download>${esc(label)}</a></li>`).join('')}</ul>
 </main><script src="player.js"></script></body></html>
 `)
-  return ['index.html', 'player.js', ...c.fonts.map((f) => f.src)].map((f) => join(out, f))
+  return ['index.html', 'player.js', ...c.fonts.map((f) => f.src), ...(c.images ?? [])].map((f) => join(out, f))
 }

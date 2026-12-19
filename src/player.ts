@@ -109,7 +109,14 @@ export class UIProduction extends HTMLElement {
       document.fonts.add(face)
       face.load().then(() => this.#draw(), () => console.warn(`ui-production: font failed ${url}`))
     }
+    // images: decoded once up front so the per-frame redraw reuses them instead of flashing
+    for (const src of c.images ?? []) {
+      const im = new Image()
+      im.src = new URL(src, base).href
+      im.decode().then(() => this.#draw(), () => console.warn(`ui-production: image failed ${im.src}`))
+    }
   }
+  #href = (src: string) => new URL(src, new URL(this.getAttribute('assets') ?? './', document.baseURI)).href
 
   #tick = (now: number) => {
     if (!this.#playing || !this.#c) return
@@ -126,7 +133,7 @@ export class UIProduction extends HTMLElement {
   #draw() {
     if (!this.#c) return
     // ponytail: full innerHTML per frame (~40 nodes here); switch to attribute patching if scenes grow.
-    this.#view.innerHTML = renderSVG(this.#c, evaluate(this.#c, this.#t))
+    this.#view.innerHTML = renderSVG(this.#c, evaluate(this.#c, this.#t), { href: this.#href })
     this.#scrub.value = String(Math.round(this.#t))
     this.#scrub.setAttribute('aria-valuetext', fmt(this.#t))
     this.#time.textContent = `${fmt(this.#t)} / ${fmt(this.#c.duration)}`

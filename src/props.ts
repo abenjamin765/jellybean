@@ -12,6 +12,12 @@ export { THEME, theme, type Theme } from './theme'
 const SHADOW = { y: 14, blur: 36, color: theme.shadow, opacity: 0.12 }
 const MAGNIFIER = 'M8 14.5a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13Z M12.8 12.8 17 17'
 
+/** A round profile picture (cover-fitted, circle-masked). */
+export function Avatar(o: { id: string; src: string; size?: number; hidden?: boolean }): Node {
+  const size = o.size ?? 48
+  return { type: 'image', id: o.id, src: o.src, width: size, height: size, radius: size / 2, fit: 'cover', ...(o.hidden && { hidden: true }) }
+}
+
 export function Headline(o: { id: string; text: string; size?: number }) {
   return ref({ ...text({ id: o.id, text: o.text, font: { size: o.size ?? 60, weight: 700 }, fill: theme.ink }), id: o.id })
 }

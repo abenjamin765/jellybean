@@ -15,7 +15,8 @@ export function boxAt(n: Resolved, values: Record<string, Value>) {
   return { x: g('bx', n.box.x), y: g('by', n.box.y), w: g('bw', n.box.w), h: g('bh', n.box.h) }
 }
 
-export function renderSVG(c: Compiled, f: Frame): string {
+/** `href` maps an image `src` to what the frame embeds: a URL in the player, a data URI for export. */
+export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => string } = {}): string {
   const [W, H] = c.size
   const v = f.values
   const num = (key: string, d: number) => (typeof v[key] === 'number' ? (v[key] as number) : d)
@@ -77,6 +78,12 @@ export function renderSVG(c: Compiled, f: Frame): string {
           return e > s0 ? run(x + alignOffset(n.wrap!.align, w, adv[e] - adv[s0]), by + k * n.wrap!.lineHeight, shown.slice(s0, e).join('')) : ''
         }).join('')
       } else if (text) body = run(x, by, text)
+    } else if (n.type === 'image' && n.src) {
+      if (!offscreen(here, x, y, w, h, 0)) {
+        const par = n.fit === 'contain' ? 'xMidYMid meet' : n.fit === 'fill' ? 'none' : 'xMidYMid slice'
+        defs.push(`<clipPath id="im-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(radius)}"/></clipPath>`)
+        body = `<image href="${at(o.href ? o.href(n.src) : n.src)}" x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" preserveAspectRatio="${par}" clip-path="url(#im-${at(n.id)})"/>`
+      }
     } else if (n.type === 'path' && n.d) {
       body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}/>`
     }

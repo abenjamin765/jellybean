@@ -1,6 +1,8 @@
 // Source → Compiled. Resolves layout and named targets, then expands every semantic cue into
 // explicit property-track segments. After this step there is no "click" or "type", only numbers.
-import { applyStates, index, layout } from './layout'
+import { applyStates, IMAGE_SRC, index, layout } from './layout'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createMeasurer, graphemes, type Measurer } from './text'
 import { alignOffset, breakLines, visibleEnd } from './lines'
 import { DEFAULT_PROSODY, perform, revealStarts, typingDelay, wordSpans } from './score'
@@ -532,8 +534,10 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   }
 
   const duration = Math.round(end + (src.tail ?? 1200))
+  const images = [...new Set([...nodes.values()].flatMap((n) => (n.type === 'image' && n.src && IMAGE_SRC.test(n.src) ? [n.src] : [])))]
+  for (const im of images) if (!existsSync(resolve(opts.baseDir, im))) diagnostics.push({ level: 'warning', code: 'missing-image', message: `image "${im}" not found in ${opts.baseDir}`, path: im })
   return {
-    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(dir && { direction: dir }),
+    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(dir && { direction: dir }),
     poster: src.poster ?? Math.round(end), scene, cursor: { start }, tracks, cues, diagnostics,
   }
 }

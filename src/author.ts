@@ -33,10 +33,12 @@ export const reveal = (t: Targetish, o: { by?: 'node' | 'word'; from?: 'below' |
 export const hide = (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'hide', target: tid(t), ...o })
 export const type = (t: Targetish, text: string, o: { interval?: number } = {}): Cue => ({ action: 'type', target: tid(t), text, ...o })
 export const state = (t: Targetish, name: string, o: { duration?: number } = {}): Cue => ({ action: 'state', target: tid(t), state: name, ...o })
+export const morph = (from: Targetish, to: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'morph', target: tid(from), to: tid(to), ...o })
 export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
 export const cursor = {
   move: (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
   click: (t: Targetish): Cue => ({ action: 'click', target: tid(t) }),
+  drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
 }
 export const camera = {
   fit: (t: Targetish, o: { pad?: number; maxZoom?: number; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: tid(t), ...o }),

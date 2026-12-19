@@ -17,11 +17,17 @@ export function renderSVG(c: Compiled, f: Frame): string {
   const v = f.values
   const num = (key: string, d: number) => (typeof v[key] === 'number' ? (v[key] as number) : d)
   const defs: string[] = []
+  // Lifted nodes (shared elements in flight) are drawn above the whole scene, carrying their
+  // ancestors' opacity and translation (not ancestor scale).
+  type Inherit = { o: number; tx: number; ty: number }
+  const lifted: [Resolved, Inherit][] = []
 
-  const node = (n: Resolved): string => {
+  const node = (n: Resolved, inh: Inherit = { o: 1, tx: 0, ty: 0 }, top = false): string => {
     const opacity = num(`${n.id}:opacity`, n.opacity ?? 1) * num(`${n.id}:vis`, n.hidden ? 0 : 1)
     if (opacity <= 0.001) return ''
     const tx = num(`${n.id}:tx`, 0), ty = num(`${n.id}:ty`, 0), s = num(`${n.id}:scale`, 1)
+    if (!top && num(`${n.id}:lift`, 0) > 0.5) { lifted.push([n, inh]); return '' }
+    const here: Inherit = { o: inh.o * opacity, tx: inh.tx + tx, ty: inh.ty + ty }
     const { x, y, w, h } = boxAt(n, v)
     const radius = num(`${n.id}:radius`, n.radius ?? 0)
     let tf = ''
@@ -49,7 +55,14 @@ export function renderSVG(c: Compiled, f: Frame): string {
     } else if (n.type === 'path' && n.d) {
       body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${n.d}" ${paint('none')}/>`
     }
-    let kids = n.children.map(node).join('')
+    const so = num(`${n.id}:so`, 1) // surface (own body) opacity
+    if (so <= 0.001) body = ''
+    else if (so < 0.999 && body) body = `<g opacity="${n3(so)}">${body}</g>`
+    let kids = n.children.map((ch) => node(ch, here)).join('')
+    const cs = num(`${n.id}:cs`, 1), ctx = num(`${n.id}:ctx`, 0), cty = num(`${n.id}:cty`, 0), co = num(`${n.id}:co`, 1)
+    if (co <= 0.001) kids = ''
+    else if (kids && (cs !== 1 || ctx || cty || co < 0.999)) // content transform (morphs): p → p·cs + (ctx, cty)
+      kids = `<g${cs !== 1 || ctx || cty ? ` transform="translate(${n3(ctx)} ${n3(cty)}) scale(${n3(cs)})"` : ''}${co < 0.999 ? ` opacity="${n3(co)}"` : ''}>${kids}</g>`
     if (n.clip && kids) {
       defs.push(`<clipPath id="cl-${n.id}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(radius)}"/></clipPath>`)
       kids = `<g clip-path="url(#cl-${n.id})">${kids}</g>`
@@ -59,7 +72,11 @@ export function renderSVG(c: Compiled, f: Frame): string {
   }
 
   const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
-  const scene = node(c.scene)
+  let scene = node(c.scene)
+  for (const [n, inh] of lifted) {
+    const g = node(n, inh, true)
+    scene += inh.o < 0.999 || inh.tx || inh.ty ? `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}">${g}</g>` : g
+  }
   // The cursor lives in world space (so it aims true under any camera) and is drawn in screen
   // space at a constant size.
   const px = (num('cursor:x', c.cursor.start[0]) - cx) * z + W / 2

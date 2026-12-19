@@ -107,3 +107,34 @@ as well as paint (`fill`, `stroke`, `opacity`, `radius`).
   *earlier* in time than an already-resolved target triggers a `layout-order` warning instead of re-resolving.
 - Not covered: font-size/text-content changes as interpolations (swap via `hidden` instead), shared-element
   morphs between *different* nodes, and clipping during collapse (content fades rather than being masked).
+
+## Addendum (2026-12-19) — masked collapse and shared-element morphs
+
+**Masked collapse.** When a relayout toggles visibility inside a clipping container (`clip: true`),
+the container's moving edge is the mask; nothing fades while the box is visibly larger than what's in it:
+- content entering alone is visible at once and revealed by the growing edge (`vis` over the first 12 %);
+- content leaving alone stays until the edge has closed over it (fade 60–100 %);
+- content replaced by other content stays while the edge closes, then the two swap (old 65–100 %, new 75–100 %).
+Outside a clip the old crossfade remains (leave 0–30 %, enter 30–90 %). Visibility tracks are written only
+for nodes whose *own* `hidden` flag changes, so subtrees no longer double-fade.
+Evidence: on the follow production the card's bottom edge never runs past its lowest visible content
+(minus padding) on any 60 fps frame of expand or collapse: worst case 0.00 px. Reverting to the old timings
+gives 89.2 px and the test fails.
+
+**Morph = explicit identity across different nodes.** `morph(a, b)` (and `cursor.drag(a, b, { carry: true })`)
+compiles to ordinary tracks:
+- relayout with `a` forced hidden and `b` forced shown (a's slot closes, b's opens, neighbours reflow);
+- a's *surface* (box, radius, fill) interpolates to b's resolved box; a's *content* rides a uniform content
+  transform `p → p·cs + (ctx, cty)` mapping a→b and fades out (10–45 %, ease-in);
+- b is shown at once with its surface hidden (`so` = 0); b's box tracks a's surface (so b's clip follows the
+  flight); b's content starts mapped onto a and settles to identity, fading in 40–75 %;
+- surfaces hand over in the last 25 % (a `so` 1→0, b `so` 0→1) and a becomes hidden at the end;
+- both are `lift`ed while in flight: the renderer draws lifted nodes after the scene, carrying their
+  ancestors' opacity and translation (not ancestor scale), so a row can fly out of a clipped window into a phone.
+New per-node tracks: `so`, `co`, `cs`, `ctx`, `cty`, `lift`. `evaluate` is unchanged.
+A drag with `carry` uses the same ease and timing for the cursor and the morph, so the cursor stays on
+the centre of the moving surface (the test checks every frame, error under 0.5 px).
+
+Limits: uniform content scale means content is matched on width, not height. Shadows hand over by
+crossfade, not interpolation. Lifted flight ignores ancestor *scale* transforms. A morph's destination must
+be at rest (not itself mid-transition).

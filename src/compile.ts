@@ -47,7 +47,9 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
     if (prop === 'fill') return n.fill ?? 'none'
     if (prop === 'stroke') return n.stroke ?? 'none'
     if (prop === 'radius') return n.radius ?? 0
-    if (prop === 'vis') return epochs[0].boxes.get(id)!.hidden ? 0 : 1
+    if (prop === 'vis') return n.hidden ? 0 : 1
+    if (prop === 'so' || prop === 'co' || prop === 'cs') return 1
+    if (prop === 'lift') return 0
     if (prop in BOX) return n.box[BOX[prop as keyof typeof BOX]]
     return 0 // tx, ty
   }
@@ -60,10 +62,10 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
 
   // ---- layout epochs: the scene is re-laid-out at every state change. Epoch 0 is the render
   // structure; each later epoch only contributes boxes, which become bx/by/bw/bh/vis tracks.
-  type Geom = { box: Box; hidden: boolean }
+  type Geom = { box: Box; hidden: boolean; own?: boolean } // hidden: by itself or an ancestor; own: by itself
   const geoms = (root: Resolved, out = new Map<string, Geom>(), hiddenAbove = false) => {
     const hidden = hiddenAbove || !!root.hidden
-    out.set(root.id, { box: root.box, hidden })
+    out.set(root.id, { box: root.box, hidden, own: !!root.hidden })
     for (const c of root.children) geoms(c, out, hidden)
     return out
   }
@@ -71,6 +73,7 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
   const epochAt = (t: number) => epochs.reduce((a, e) => (e.t <= t ? e : a), epochs[0])
   const geom = (node: Resolved, t: number) => epochAt(t).boxes.get(node.id) ?? { box: node.box, hidden: false }
   const active = new Map<string, string>() // instance id → active state
+  const forced = new Map<string, boolean>() // node id → hidden, set by morphs (wins over states)
   const typed = new Map<string, string>() // text node id → typed content (kept across relayouts)
   const splitTexts: Resolved[] = []
   /** Word boxes follow their text node's box in every epoch. */
@@ -78,6 +81,98 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
     const tb = boxes.get(text.id)
     if (!tb) return
     for (const w of text.children) boxes.set(w.id, { box: { ...w.box, x: tb.box.x + (w.box.x - text.box.x), y: tb.box.y + (w.box.y - text.box.y) }, hidden: tb.hidden })
+  }
+
+  const parent = new Map<string, Resolved>()
+  for (const nd of nodes.values()) for (const ch of nd.children) parent.set(ch.id, nd)
+  const clipOf = (id: string) => { for (let p = parent.get(id); p; p = parent.get(p.id)) if (p.clip) return p.id; return '' }
+  const subtree = (nd: Resolved, out = new Set<string>()) => { out.add(nd.id); nd.children.forEach((ch) => subtree(ch, out)); return out }
+
+  /**
+   * Relayout with the current states/forced visibility and turn the difference from the layout in
+   * effect at t into tracks. Inside a clipping container the container's moving edge is the mask:
+   * content entering alone is revealed by it (visible at once), content leaving stays until the edge
+   * has passed over it, and content that replaces it swaps in only at the end of the move.
+   * Outside a clip, leaving content clears first and entering content fades in as the space opens.
+   */
+  const relayout = (t: number, ld: number, cueId: string, path: string, label: string, exclude = new Set<string>()) => {
+    const found: Diagnostic[] = []
+    const relaid = layout(applyStates(src.stage, active, typed, forced), src.size, m, found)
+    for (const f of found) {
+      const message = `${f.message} in ${label}`
+      if (!diagnostics.some((x) => x.message === message)) diagnostics.push({ ...f, message })
+    }
+    const boxes = geoms(relaid)
+    for (const text of splitTexts) addWordBoxes(boxes, text)
+    const prev = epochAt(t).boxes
+    let end = t
+    const changes: { id: string; entering: boolean; clip: string }[] = []
+    for (const [nid, g] of boxes) {
+      const was = prev.get(nid)
+      if (!was || !nodes.has(nid) || exclude.has(nid)) continue
+      for (const [prop, k] of Object.entries(BOX))
+        if (Math.abs(g.box[k] - was.box[k]) > 0.01) { write(nid, prop, { t0: t, t1: t + ld, to: g.box[k], ease: 'layout' }, cueId); end = Math.max(end, t + ld) }
+      if (!!g.own !== !!was.own) changes.push({ id: nid, entering: !g.own, clip: clipOf(nid) })
+    }
+    for (const ch of changes) {
+      const mixed = ch.clip && changes.some((o) => o.clip === ch.clip && o.entering !== ch.entering)
+      const win = !ch.clip ? (ch.entering ? [0.3, 0.9] : [0, 0.3]) // no mask: clear first, then fill
+        : mixed ? (ch.entering ? [0.75, 1] : [0.65, 1]) // replaced: the edge closes over the old content, then they swap
+        : ch.entering ? [0, 0.12] : [0.6, 1] // revealed / covered by the moving edge
+      write(ch.id, 'vis', { t0: t + ld * win[0], t1: t + ld * win[1], to: ch.entering ? 1 : 0, ease: ch.clip ? 'linear' : 'out' }, cueId)
+      end = Math.max(end, t + ld * win[1])
+    }
+    if (epochs.some((e) => e.t > t)) diagnostics.push({ level: 'warning', code: 'layout-order', message: `${label} at ${Math.round(t)} ms is earlier than a layout change compiled before it; targets resolved in between used the older layout`, path })
+    epochs.push({ t, boxes })
+    epochs.sort((x, y) => x.t - y.t)
+    return { end, boxes }
+  }
+
+  /**
+   * Shared-element morph: `a` becomes `b`, a different node elsewhere in the tree. a's surface
+   * (box, radius, fill) flies to b's geometry while both contents ride along on a uniform content
+   * transform and crossfade; at the end b's own surface takes over. Both are lifted above the scene
+   * while in flight. The rest of the layout reflows (a's slot closes, b's opens) like any relayout.
+   */
+  const morph = (a: Resolved, b: Resolved, t: number, d: number, ease: Ease, cueId: string, path: string) => {
+    const A = geom(a, t).box
+    forced.set(a.id, true)
+    forced.set(b.id, false)
+    const sa = subtree(a), sb = subtree(b)
+    const { boxes } = relayout(t, d, cueId, path, `morph ${a.id} → ${b.id}`, new Set([...sa, ...sb]))
+    const B = boxes.get(b.id)!.box
+    const t1 = t + d
+    const seg = (to: Value, t0 = t, tt = t1, e: Ease = ease) => ({ t0, t1: tt, to, ease: tt === t0 ? 'step' as const : e })
+    // a: surface to b's box/radius/fill; content mapped a → b; content out early; surface hands over at the end
+    for (const [prop, k] of Object.entries(BOX)) write(a.id, prop, seg(B[k]), cueId)
+    if ((a.radius ?? 0) !== (b.radius ?? 0)) write(a.id, 'radius', seg(b.radius ?? 0), cueId)
+    if (a.fill && b.fill && a.fill !== b.fill) write(a.id, 'fill', seg(b.fill), cueId)
+    const s = B.w / A.w
+    write(a.id, 'cs', seg(s), cueId)
+    write(a.id, 'ctx', seg(B.x - A.x * s), cueId)
+    write(a.id, 'cty', seg(B.y - A.y * s), cueId)
+    write(a.id, 'co', seg(0, t + d * 0.1, t + d * 0.45, 'in'), cueId) // holds, then hands over quickly: never a washed-out middle
+    write(a.id, 'so', seg(0, t + d * 0.75, t1, 'linear'), cueId)
+    write(a.id, 'vis', seg(0, t1, t1), cueId)
+    // b: visible at once with its surface hidden; its box rides with a's (it clips b's content);
+    // content starts mapped onto a and settles home; surface fades in as a's fades out
+    write(b.id, 'vis', seg(1, t, t), cueId)
+    write(b.id, 'so', seg(0, t, t), cueId, 0)
+    write(b.id, 'so', seg(1, t + d * 0.75, t1, 'linear'), cueId)
+    for (const [prop, k] of Object.entries(BOX)) { write(b.id, prop, seg(A[k], t, t), cueId); write(b.id, prop, seg(B[k]), cueId) }
+    const r = A.w / B.w
+    write(b.id, 'cs', seg(r, t, t), cueId); write(b.id, 'cs', seg(1), cueId)
+    write(b.id, 'ctx', seg(A.x - B.x * r, t, t), cueId); write(b.id, 'ctx', seg(0), cueId)
+    write(b.id, 'cty', seg(A.y - B.y * r, t, t), cueId); write(b.id, 'cty', seg(0), cueId)
+    write(b.id, 'co', seg(0, t, t), cueId, 0); write(b.id, 'co', seg(1, t + d * 0.4, t + d * 0.75, 'out'), cueId)
+    // b's parts land at their resolved places at once (they ride the content transform meanwhile)
+    for (const id of sb) {
+      if (id === b.id) continue
+      const g = boxes.get(id), was = epochAt(t - 0.001).boxes.get(id)
+      if (g && was) for (const [prop, k] of Object.entries(BOX)) if (Math.abs(g.box[k] - was.box[k]) > 0.01) write(id, prop, seg(g.box[k], t, t), cueId)
+    }
+    for (const id of [a.id, b.id]) { write(id, 'lift', seg(1, t, t), cueId); write(id, 'lift', seg(0, t1, t1), cueId) }
+    return t1
   }
 
   const start: [number, number] = [W * 0.82, H * 0.86]
@@ -227,33 +322,28 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
         // layout: relayout with the new active states; interpolate every box that moved
         if (cue.state === 'default') active.delete(node.id)
         else active.set(node.id, cue.state)
-        const found: Diagnostic[] = []
-        const relaid = layout(applyStates(src.stage, active, typed), src.size, m, found)
-        for (const f of found) {
-          const message = `${f.message} in state "${cue.state}"`
-          if (!diagnostics.some((x) => x.message === message)) diagnostics.push({ ...f, message })
-        }
-        const boxes = geoms(relaid)
-        for (const text of splitTexts) addWordBoxes(boxes, text)
-        const prev = epochAt(t).boxes
-        const ld = cue.duration ?? 650
-        let end = t + d
-        for (const [nid, g] of boxes) {
-          const was = prev.get(nid)
-          if (!was || !nodes.has(nid)) continue
-          for (const [prop, k] of Object.entries(BOX))
-            if (Math.abs(g.box[k] - was.box[k]) > 0.01) { write(nid, prop, { t0: t, t1: t + ld, to: g.box[k], ease: 'layout' }, id); end = Math.max(end, t + ld) }
-          if (g.hidden !== was.hidden) {
-            // appearing content fades in as the space opens; leaving content clears out first
-            const [t0, t1] = g.hidden ? [t, t + ld * 0.3] : [t + ld * 0.3, t + ld * 0.9]
-            write(nid, 'vis', { t0, t1, to: g.hidden ? 0 : 1, ease: 'out' }, id)
-            end = Math.max(end, t1)
-          }
-        }
-        if (epochs.some((e) => e.t > t)) diagnostics.push({ level: 'warning', code: 'layout-order', message: `state change at ${Math.round(t)} ms is earlier than one compiled before it; targets resolved in between used the older layout`, path })
-        epochs.push({ t, boxes })
-        epochs.sort((x, y) => x.t - y.t)
-        return end
+        return Math.max(t + d, relayout(t, cue.duration ?? 650, id, path, `state "${cue.state}"`).end)
+      }
+      case 'morph': {
+        const a = target(cue.target, path), b = target(cue.to, path)
+        if (!a || !b) return t
+        return morph(a, b, t, cue.duration ?? 900, cue.ease ?? 'house', id, path)
+      }
+      case 'drag': {
+        // press on `target`, carry it to `to` (morphing into it when carry is set), release
+        const a = target(cue.target, path), b = target(cue.to, path)
+        if (!a || !b) return t
+        const at = move(center(a, t, path), t, id) + 60
+        write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
+        const d = cue.duration ?? 1100
+        const ease: Ease = 'house'
+        const land = cue.carry ? morph(a, b, at + 90, d, ease, id, path) : at + 90 + d
+        const [tx, ty] = center(b, land, path)
+        write('cursor', 'x', { t0: at + 90, t1: land, to: tx, ease }, id)
+        write('cursor', 'y', { t0: at + 90, t1: land, to: ty, ease }, id)
+        cursor[0] = tx, cursor[1] = ty
+        write('cursor', 'press', { t0: land, t1: land + 130, to: 0, ease: 'out' }, id)
+        return land + 130
       }
       case 'set': {
         const node = target(cue.target, path)

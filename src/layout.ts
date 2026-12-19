@@ -16,7 +16,7 @@ const ids = (n: Node, prefix: string, parentId: string, index: number) => {
  * The authored tree with each instance's active state applied (layout and paint overrides from
  * `states[name][part]`) and typed text substituted. Re-laid-out at every state change.
  */
-export function applyStates(root: Node, active: Map<string, string>, text: Map<string, string>): Node {
+export function applyStates(root: Node, active: Map<string, string>, text: Map<string, string>, forced = new Map<string, boolean>()): Node {
   const over = new Map<string, Partial<Node>>()
   const walk = (n: Node, prefix: string, parentId: string, index: number): Node => {
     const { id, kidPrefix } = ids(n, prefix, parentId, index)
@@ -25,6 +25,7 @@ export function applyStates(root: Node, active: Map<string, string>, text: Map<s
     const o = over.get(id)
     const out: Node = { ...n, ...o, layout: o?.layout ? { ...n.layout!, ...o.layout } : n.layout }
     if (text.has(id)) out.text = text.get(id)
+    if (forced.has(id)) out.hidden = forced.get(id)
     if (n.children) out.children = n.children.map((c, i) => walk(c, kidPrefix, id, i))
     return out
   }
@@ -100,11 +101,12 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
         })
       } else {
         const shown = children.filter((c) => !c.hidden)
+        const fills = Math.max(1, shown.filter((c) => c.width === 'fill').length) // 'fill' children share what's left
         const fixed = shown.reduce((a, c) => a + (c.width === 'fill' ? 0 : measure(c).w), 0) + gap * Math.max(0, shown.length - 1)
         let cx = x + l
         children.forEach((c, i) => {
           const cs = measure(c)
-          const cw = c.width === 'fill' ? Math.max(0, innerW - fixed) : cs.w
+          const cw = c.width === 'fill' ? Math.max(0, innerW - fixed) / fills : cs.w
           const cy = y + t + (lay.align === 'center' ? (innerH - cs.h) / 2 : lay.align === 'end' ? innerH - cs.h : 0)
           out.children.push(place(c, cx, cy, kidPrefix, id, i, cw))
           if (!c.hidden) cx += cw + gap

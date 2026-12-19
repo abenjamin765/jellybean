@@ -1,14 +1,15 @@
 # Status
 
-_Last updated 2026-12-19 · branch `state-layout` (off `phase0-phase1`)_
+_Last updated 2026-12-19 · branch `morph` (off `state-layout` ← `phase0-phase1`)_
 
 ## Runnable now
 
 ```bash
 pnpm install
-pnpm test                                   # 27 tests: timeline, determinism, choreography, validation, state layout, export, player (Chromium)
+pnpm test                                   # 35 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player
 pnpm export examples/search.ts --mp4 --png 4200 --inspect 4200
-pnpm export examples/order.ts --mp4 --inspect 3300     # H03 order card → out/order/video.mp4
+pnpm export examples/order.ts --mp4 --inspect 3300     # order card states → out/order/video.mp4
+pnpm export examples/follow.ts --mp4                   # H03 "Follow the object" → out/follow/video.mp4 (~3 min)
                                             # → out/search/{production.json, poster.png, frame-4200.png, video.mp4} + JSON report
 pnpm dev                                    # player at http://localhost:5173/player.html (run the export first)
 pnpm experiments                            # Phase 0 rendering spike → experiments/out/results.json
@@ -42,6 +43,15 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
   boxes in effect at t.
 - `OrderCard` prop (summary → detail → fulfilled confirmation) and `examples/order.ts`.
 
+**Masked collapse + shared-element morphs** (branch `morph`, ADR addendum 2)
+- Clipping containers act as the mask during relayouts; content never fades while the box is larger than it.
+- `morph(a, b)` and `cursor.drag(a, b, { carry: true })`: one object becomes a different node elsewhere in the
+  tree (even on another device frame), with a flight layer above the scene.
+- Props: `AppWindow`, `Phone`, `ShipRow`, `Notice`; `OrderCard` widths configurable; rows share leftover
+  space among multiple `fill` children.
+- `examples/follow.ts`: order card → detail → fulfilled → dragged into the Shipped list (becomes a row; the
+  list makes room) → flies to the phone (becomes a notification) while the camera follows it.
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
@@ -61,6 +71,12 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 | Cursor clicks the button at its *expanded* position; camera frames the *expanded* card | `test/state-layout.test.ts` |
 | Hidden parts take no space, fade in/out, badge resizes to its swapped label | `test/state-layout.test.ts` |
 | Order story export | 497 frames @60 fps 720p, 40 ms/frame → `out/order/video.mp4` |
+| Card never larger than its visible content during expand/collapse | `test/morph.test.ts`: worst 0.00 px (old timings: 89.2 px, test fails) |
+| Seek = forward = reverse = reload = shuffled seek across morphs (783 frames) | `test/morph.test.ts` |
+| Morph surface continuous; lands exactly on the row's box; clean handover | `test/morph.test.ts` |
+| Cursor stays on the carried object every frame of the drag (<0.5 px) | `test/morph.test.ts` |
+| Object stays inside the camera frame while flying to the phone; camera lands on the phone | `test/morph.test.ts` |
+| Follow export | 783 frames @60 fps 720p, **237 ms/frame** (large blurred window/phone shadows dominate) |
 | Compiled production size | `out/search/production.json` 12.3 KB |
 
 ## Baseline vs slice (same story)
@@ -79,9 +95,11 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 
 ## Risks / known gaps
 
-- H03 partially met: one object, three forms, identity kept. Not yet: morphing *between different nodes*
-  (shared-element), text-size interpolation, masking content during collapse (there's a ~150 ms beat where the
-  card is larger than its remaining content).
+- H03 met for the reference production: card → detail → confirmation → list row → phone notification. Not yet:
+  text-size interpolation; height-aware content matching in morphs (content scale follows width only); shadow
+  interpolation (shadows crossfade); morphing to a destination that is itself mid-transition.
+- Export of shadow-heavy scenes is slow (237 ms/frame at 720p): parallel workers and/or cheaper shadow rendering
+  are now the top performance item.
 - A state change placed in a later `parallel` branch but earlier in time gives a `layout-order` warning rather
   than re-resolving earlier targets.
 - **No JSON Schema/Ajv yet** (R06); compiled JSON is validated structurally by the compiler only. Player trusts input.
@@ -96,7 +114,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 ## Next steps
 
 1. Phase 2 hardening: JSON Schema for Source/Compiled + Ajv validation in CLI and player; reverse-seek property tests over random productions.
-2. Shared-element transitions between different nodes; `image` node; z-order; crossfade tuning for collapse.
+2. Parallel (worker) export; `image` node; explicit z-order; height-aware morph content.
 3. More props (button, toast, list, card) and `drag`; direction presets compiled to explicit cues (R11).
 4. Worker-thread parallel export; GIF/WebP (img2webp) encoders; contact sheet CLI.
 5. Two more reference productions (commercial, looping) to test reuse and the 50 % claim.

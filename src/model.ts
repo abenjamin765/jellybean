@@ -77,6 +77,10 @@ export type Cue =
   | { action: 'click'; target: Target }
   | { action: 'type'; target: Target; text: string; interval?: Ms }
   | { action: 'state'; target: Target; state: string; duration?: Ms }
+  /** Shared-element transition: `target` (visible) becomes `to` (a different node, usually hidden). */
+  | { action: 'morph'; target: Target; to: Target; duration?: Ms; ease?: Ease }
+  /** Press on `target`, carry it to `to` and release; with `carry`, the object morphs into `to` on the way. */
+  | { action: 'drag'; target: Target; to: Target; carry?: boolean; duration?: Ms }
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
   | { action: 'camera'; fit?: Target; pad?: number; maxZoom?: number; reset?: true; duration?: Ms; ease?: Ease }
 

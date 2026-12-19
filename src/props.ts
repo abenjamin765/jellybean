@@ -1,7 +1,7 @@
 // A first prop library. Each prop is a function of typed params returning a Ref: a node tree with
 // named parts (anchors for choreography) and paint-only states.
-import { column, group, path, rect, ref, row, text } from './author'
-import type { Font } from './model'
+import { column, group, path, rect, ref, row, text, type Ref } from './author'
+import type { Font, Node } from './model'
 
 export const INTER: Font[] = [400, 500, 600, 700].map((weight) => ({
   family: 'Inter', weight, src: `assets/fonts/Inter-${({ 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold' } as const)[weight as 400]}.ttf`,
@@ -56,7 +56,8 @@ export function Results(o: { id: string; items: string[]; width?: number }) {
  * Parts: `summary`, `summary.thumb`, `summary.badge`, `detail`, `detail.fulfill`, `confirm`.
  * States: expanded, fulfilled.
  */
-export function OrderCard(o: { id: string; number: string; customer: string; items: { name: string; price: string }[]; total: string }) {
+export function OrderCard(o: { id: string; number: string; customer: string; items: { name: string; price: string }[]; total: string; widths?: [number, number, number] }) {
+  const [wc, we, wf] = o.widths ?? [380, 520, 440]
   const green = '#1f9d55'
   const line = () => rect({ width: 'fill', height: 1, fill: theme.line })
   const priced = (id: string, label: string, price: string, weight = 400) =>
@@ -65,11 +66,11 @@ export function OrderCard(o: { id: string; number: string; customer: string; ite
       group({ width: 'fill', height: 1 }),
       text({ id: 'price', text: price, font: { size: 15, weight: weight === 400 ? 500 : weight }, fill: theme.body }))
   const node = column(
-    { id: o.id, kind: 'rect', width: 380, pad: 16, gap: 16, radius: 18, fill: theme.surface, shadow: SHADOW, clip: true,
+    { id: o.id, kind: 'rect', width: wc, pad: 16, gap: 16, radius: 18, fill: theme.surface, shadow: SHADOW, clip: true,
       states: {
-        expanded: { '': { width: 520, radius: 24 }, 'summary.thumb': { width: 88, height: 88, radius: 18 }, detail: { hidden: false } },
+        expanded: { '': { width: we, radius: 24 }, 'summary.thumb': { width: 88, height: 88, radius: 18 }, detail: { hidden: false } },
         fulfilled: {
-          '': { width: 440 }, detail: { hidden: true }, confirm: { hidden: false },
+          '': { width: wf }, detail: { hidden: true }, confirm: { hidden: false },
           'summary.badge': { fill: '#dcf5e3' }, 'summary.badge.status': { hidden: true }, 'summary.badge.done': { hidden: false },
         },
       } },
@@ -95,4 +96,61 @@ export function OrderCard(o: { id: string; number: string; customer: string; ite
   )
   const r = ref({ ...node, id: o.id })
   return { ...r, summary: r.part('summary'), fulfill: r.part('detail.fulfill'), badge: r.part('summary.badge') }
+}
+
+/** A desktop app frame: traffic lights, a centered title, and a content area. */
+export function AppWindow(o: { id: string; title: string; width: number; height: number }, ...content: (Node | Ref)[]) {
+  const dot = (fill: string) => rect({ width: 11, height: 11, radius: 5.5, fill })
+  return ref({
+    ...column({ id: o.id, kind: 'rect', width: o.width, height: o.height, radius: 16, fill: '#fbfbfd', stroke: '#e3e5ec', strokeWidth: 1, shadow: { y: 24, blur: 60, color: '#0b1020', opacity: 0.16 }, clip: true },
+      row({ id: 'bar', kind: 'rect', width: 'fill', height: 40, pad: [0, 16, 0, 16], gap: 8, align: 'center', fill: '#f2f3f7' },
+        dot('#ff5f57'), dot('#febc2e'), dot('#28c840'),
+        group({ width: 'fill', height: 1 }),
+        text({ id: 'title', text: o.title, font: { size: 13, weight: 600 }, fill: '#5b5f73' }),
+        group({ width: 'fill', height: 1 }), group({ width: 49, height: 1 })),
+      rect({ width: 'fill', height: 1, fill: '#e6e8ef' }),
+      ...content),
+    id: o.id,
+  })
+}
+
+/** A phone: bezel, a clipped screen with a status bar, then content. */
+export function Phone(o: { id: string; width?: number; height?: number }, ...content: (Node | Ref)[]) {
+  const w = o.width ?? 260, h = o.height ?? 520
+  return ref({
+    ...column({ id: o.id, kind: 'rect', width: w, height: h, pad: 9, radius: 42, fill: '#17181f', shadow: { y: 24, blur: 60, color: '#0b1020', opacity: 0.22 } },
+      column({ id: 'screen', kind: 'rect', width: 'fill', height: h - 18, pad: [14, 12, 12, 12], gap: 10, radius: 33, fill: '#e4e8f3', clip: true },
+        row({ width: 'fill', align: 'center', pad: [0, 10, 6, 10] },
+          text({ text: '9:41', font: { size: 13, weight: 600 }, fill: theme.ink }),
+          group({ width: 'fill', height: 1 }),
+          rect({ width: 22, height: 10, radius: 3, fill: theme.ink })),
+        ...content)),
+    id: o.id,
+  })
+}
+
+/** A compact list row for an order (the card's "collection" representation). */
+export function ShipRow(o: { id: string; number: string; sub: string; hidden?: boolean; tint?: string }) {
+  return ref({
+    ...row({ id: o.id, kind: 'rect', width: 'fill', pad: [10, 12, 10, 12], gap: 10, align: 'center', radius: 12, fill: '#ffffff', stroke: '#e6e8ef', strokeWidth: 1, hidden: o.hidden },
+      rect({ id: 'thumb', width: 30, height: 30, radius: 8, fill: o.tint ?? '#ffd9a8' }),
+      column({ gap: 2 },
+        text({ id: 'title', text: `Order ${o.number}`, font: { size: 14, weight: 600 }, fill: theme.ink }),
+        text({ id: 'sub', text: o.sub, font: { size: 12 }, fill: theme.muted })),
+      group({ width: 'fill', height: 1 }),
+      rect({ width: 8, height: 8, radius: 4, fill: '#1f9d55' })),
+    id: o.id,
+  })
+}
+
+/** A phone notification (the order's "on the go" representation). */
+export function Notice(o: { id: string; title: string; body: string; hidden?: boolean; tint?: string }) {
+  return ref({
+    ...row({ id: o.id, kind: 'rect', width: 'fill', pad: 12, gap: 10, align: 'center', radius: 18, fill: '#ffffff', hidden: o.hidden },
+      rect({ id: 'thumb', width: 36, height: 36, radius: 10, fill: o.tint ?? '#ffd9a8' }),
+      column({ gap: 3 },
+        text({ id: 'title', text: o.title, font: { size: 13, weight: 600 }, fill: theme.ink }),
+        text({ id: 'body', text: o.body, font: { size: 12 }, fill: theme.muted }))),
+    id: o.id,
+  })
 }

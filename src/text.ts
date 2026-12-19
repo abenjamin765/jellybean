@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Font } from './model'
 
-export interface FontSpec { size: number; weight?: number; family?: string; lineHeight?: number }
+export interface FontSpec { size: number; weight?: number; style?: 'normal' | 'italic'; family?: string; lineHeight?: number }
 export interface Measurer {
   /** Prefix advances: result[i] = width of graphemes[0..i). Length = graphemes.length + 1. */
   advances(graphemes: string[], font: FontSpec): number[]
@@ -13,6 +13,10 @@ export interface Measurer {
   vmetrics(font: FontSpec): { ascent: number; descent: number }
   /** Glyph outlines of a run as an SVG path in px, origin at the baseline start (same shaping as `advances`). */
   outline(text: string, font: FontSpec): string
+  /** The family name inside the font file that `font` resolves to (what non-browser renderers match on). */
+  fileFamily(font: FontSpec): string
+  /** Graphemes the resolved face has no glyph for. */
+  missing(text: string, font: FontSpec): string[]
 }
 
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
@@ -20,13 +24,16 @@ export const graphemes = (s: string) => Array.from(segmenter.segment(s), (g) => 
 
 export function createMeasurer(fonts: Font[], baseDir: string): Measurer {
   const loaded = fonts.map((f) => ({ ...f, face: fontkit.create(readFileSync(resolve(baseDir, f.src))) as fontkit.Font }))
-  const pick = (spec: FontSpec) => {
+  /** Like CSS font matching: the declared family, the requested style if there is one (else normal), the closest weight. */
+  const file = (spec: FontSpec) => {
     const family = spec.family ?? loaded[0]?.family
     const weight = spec.weight ?? 400
     const same = loaded.filter((f) => f.family === family)
     if (!same.length) throw new Error(`font family "${family}" is not in the production's fonts`)
-    return same.reduce((a, b) => (Math.abs(b.weight - weight) < Math.abs(a.weight - weight) ? b : a)).face
+    const styled = same.filter((f) => (f.style ?? 'normal') === (spec.style ?? 'normal'))
+    return (styled.length ? styled : same).reduce((a, b) => (Math.abs(b.weight - weight) < Math.abs(a.weight - weight) ? b : a))
   }
+  const pick = (spec: FontSpec) => file(spec).face
   return {
     advances(gs, spec) {
       const face = pick(spec)
@@ -47,6 +54,14 @@ export function createMeasurer(fonts: Font[], baseDir: string): Measurer {
         x += p.xAdvance
       })
       return d
+    },
+    fileFamily(spec) {
+      const f = file(spec).face as fontkit.Font & { name?: { records?: { preferredFamily?: Record<string, string> } } }
+      return f.name?.records?.preferredFamily?.en ?? f.familyName ?? ''
+    },
+    missing(text, spec) {
+      const face = pick(spec)
+      return graphemes(text).filter((g) => !/\s/.test(g) && [...g].some((ch) => !face.hasGlyphForCodePoint(ch.codePointAt(0)!)))
     },
     vmetrics(spec) {
       const face = pick(spec)

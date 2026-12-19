@@ -68,7 +68,7 @@ export function renderSVG(c: Compiled, f: Frame): string {
       const chars = num(`${n.id}:chars`, n.graphemes.length)
       const text = n.graphemes.slice(0, Math.round(chars)).join('')
       const ft = n.font ?? { size: 16 }
-      const run = (tx: number, ty: number, str: string) => `<text x="${n3(tx)}" y="${n3(ty)}" font-family="${at(ft.family ?? c.fonts[0]?.family)}" font-size="${at(ft.size)}" font-weight="${at(ft.weight ?? 400)}" ${paint('#000')} xml:space="preserve">${esc(str)}</text>`
+      const run = (tx: number, ty: number, str: string) => `<text x="${n3(tx)}" y="${n3(ty)}" font-family="${at(ft.family ?? c.fonts[0]?.family)}" font-size="${at(ft.size)}" font-weight="${at(num(`${n.id}:weight`, ft.weight ?? 400))}"${ft.style === 'italic' ? ' font-style="italic"' : ''} ${paint('#000')} xml:space="preserve">${esc(str)}</text>`
       const by = y + n.baseline! - n.box.y
       if (n.wrap) { // wrap what is shown so far: a word being typed moves down when it overflows
         const shown = n.graphemes.slice(0, Math.round(chars)), adv = n.advances!

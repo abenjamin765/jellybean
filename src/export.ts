@@ -7,17 +7,29 @@ import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { evaluate } from './timeline'
 import { renderSVG } from './render-svg'
-import { createMeasurer } from './text'
+import { createMeasurer, type Measurer } from './text'
 import type { Compiled } from './model'
 
-const resvgOpts = (c: Compiled, baseDir: string, width?: number) => ({ font: { fontFiles: c.fonts.map((f) => resolve(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0]?.family }, fitTo: width ? { mode: 'width' as const, value: width } : { mode: 'original' as const } })
+// resvg matches fonts by the family name inside each file, not by the production's declared family (which the
+// browser player uses via FontFace). So each text run is renamed to the file our measurer resolved it to:
+// declared 'Brand Sans' 600 italic → whatever 'BrandSans-SemiBoldItalic.ttf' calls itself.
+const measurers = new WeakMap<Compiled, Measurer>()
+const measurerOf = (c: Compiled, baseDir: string) => { let m = measurers.get(c); if (!m) measurers.set(c, (m = createMeasurer(c.fonts, baseDir))); return m }
+const RUN = /font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)"( font-style="italic")?/g
+/** The frame's SVG with font families as the font files name them (for resvg). */
+export function exportSVG(c: Compiled, t: number, baseDir: string) {
+  const m = measurerOf(c, baseDir)
+  return renderSVG(c, evaluate(c, t)).replace(RUN, (all, family, size, weight, italic) =>
+    all.replace(`font-family="${family}"`, `font-family="${m.fileFamily({ family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal' }).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`))
+}
+const resvgOpts = (c: Compiled, baseDir: string, width?: number) => ({ font: { fontFiles: c.fonts.map((f) => resolve(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0] ? measurerOf(c, baseDir).fileFamily({ ...c.fonts[0], size: 16 }) : undefined }, fitTo: width ? { mode: 'width' as const, value: width } : { mode: 'original' as const } })
 const rasterize = (c: Compiled, svg: string, baseDir: string, width?: number) => new Resvg(svg, resvgOpts(c, baseDir, width)).render()
 
 export const frameTimes = (c: Compiled, fps = c.fps) => Array.from({ length: Math.floor((c.duration * fps) / 1000) + 1 }, (_, i) => (i * 1000) / fps)
 
 /** `width` re-renders the vector frame at that width (same aspect), not a resample. */
 export function renderPNG(c: Compiled, t: number, baseDir: string, width?: number): Buffer {
-  return rasterize(c, renderSVG(c, evaluate(c, t)), baseDir, width).asPng()
+  return rasterize(c, exportSVG(c, t, baseDir), baseDir, width).asPng()
 }
 
 // Worker body is plain JS so threads don't need a TS loader; it only rasterizes (SVG strings cost ~0.3 ms on the main thread).
@@ -28,7 +40,7 @@ export const defaultWorkers = () => Math.max(1, availableParallelism() - 1)
 
 /** Rasterize frames (in parallel when workers > 1) and hand RGBA pixels to `sink` strictly in frame order. Output is identical to serial: same SVG, same resvg, same options. */
 export async function eachFrame(c: Compiled, times: number[], baseDir: string, workers = defaultWorkers(), sink: (px: Buffer, i: number) => Promise<void> | void, width?: number) {
-  const svg = (i: number) => renderSVG(c, evaluate(c, times[i]))
+  const svg = (i: number) => exportSVG(c, times[i], baseDir)
   if (workers <= 1) { for (let i = 0; i < times.length; i++) await sink(rasterize(c, svg(i), baseDir, width).pixels, i); return }
   const opts = resvgOpts(c, baseDir, width)
   const pool = Array.from({ length: Math.min(workers, times.length) }, () => new Worker(WORKER, { eval: true, workerData: { resvg: createRequire(import.meta.url).resolve('@resvg/resvg-js'), opts } }))
@@ -59,10 +71,10 @@ const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').repla
 
 /** A self-contained SVG frame: same as the player's frame, with text outlined from the production's fonts so it renders identically without them installed. */
 export function renderStandaloneSVG(c: Compiled, t: number, baseDir: string): string {
-  const m = createMeasurer(c.fonts, baseDir)
+  const m = measurerOf(c, baseDir)
   return renderSVG(c, evaluate(c, t)).replace(
-    /<text x="([^"]+)" y="([^"]+)" font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)" (.*?) xml:space="preserve">(.*?)<\/text>/g,
-    (_, x, y, family, size, weight, attrs, text) => `<path transform="translate(${x} ${y})" d="${m.outline(unesc(text), { family, size: +size, weight: +weight })}" ${attrs}/>`)
+    /<text x="([^"]+)" y="([^"]+)" font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)"( font-style="italic")? (.*?) xml:space="preserve">(.*?)<\/text>/g,
+    (_, x, y, family, size, weight, italic, attrs, text) => `<path transform="translate(${x} ${y})" d="${m.outline(unesc(text), { family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal' })}" ${attrs}/>`)
 }
 
 export interface VideoReport { file: string; frames: number; fps: number; durationMs: number; msPerFrame: number; totalMs: number }

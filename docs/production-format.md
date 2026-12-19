@@ -16,7 +16,8 @@ Both schemas are generated from `src/model.ts` (`pnpm schema`). The CLI validate
   "fps": 60,
   "background": "{{canvas}}",
   "seed": 1,                                   // typing jitter etc. are seeded: same seed → same timeline
-  "fonts": [{ "family": "Inter", "weight": 600, "src": "assets/fonts/Inter-SemiBold.ttf" }],
+  "fonts": [{ "family": "Inter", "weight": 600, "src": "assets/fonts/Inter-SemiBold.ttf" },
+            { "family": "Brand Serif", "weight": 400, "style": "italic", "src": "assets/brand/Serif-Italic.ttf" }],  // any declared family; matched like CSS
   "params": { "headline": { "type": "string", "default": "Find anything." }, "canvas": { "type": "color", "default": "#eceef4" } },
   "direction": "commercial",                   // or { "name": "x", "tempo": 1.1, "hold": 250, … }
   "tail": 900,                                 // ms after the last cue
@@ -45,7 +46,8 @@ Both schemas are generated from `src/model.ts` (`pnpm schema`). The CLI validate
   "fill": "#fff", "stroke": "#ddd", "strokeWidth": 1, "radius": 12, "opacity": 1,
   "shadow": { "y": 24, "blur": 60, "color": "#0b1020", "opacity": 0.16 },
   "clip": true, "hidden": false, "screen": false,
-  "text": "Search", "font": { "size": 19, "weight": 500 },
+  "text": "Search", "font": { "size": 19, "weight": 500, "style": "normal", "family": "Inter", "lineHeight": 1.3 },
+  "maxWidth": 320, "maxLines": 3, "textAlign": "start",   // text only: wrap (or a numeric width), clamp with "…", align lines
   "d": "M0 0L10 10",
   "states": { "focused": { "": { "stroke": "{{accent}}" }, "input.caret": { "opacity": 1 } } },
   "children": [ … ]
@@ -114,7 +116,7 @@ Actions (targets are full ids or unique suffixes):
 
 ### What the compiled fields mean
 
-- **`scene`** is the laid-out tree with absolute boxes, full ids and text metrics (graphemes, advances, baseline).
+- **`scene`** is the laid-out tree with absolute boxes, full ids and text metrics (graphemes, advances, baseline of the first line, and for wrapped text `wrap: { width, lineHeight, align }`; renderers break the shown graphemes into lines with `src/lines.ts`).
 - **`tracks`** are keyed `<node id>:<prop>`, or `camera:cx|cy|zoom` and `cursor:x|y|opacity|press`.
   - Each track has a `base` value and time-ordered `segments`.
   - The value at t comes from the latest-started segment covering or preceding t, eased between `from` and `to`. That is `evaluate()`.

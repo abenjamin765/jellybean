@@ -460,6 +460,13 @@
           "pattern": "^(?![/\\\\])(?![a-zA-Z][\\w+.-]*:)(?!.*\\.\\.)[\\w./ -]+\\.(ttf|otf)$",
           "type": "string"
         },
+        "style": {
+          "enum": [
+            "normal",
+            "italic"
+          ],
+          "type": "string"
+        },
         "weight": {
           "type": "number"
         }
@@ -506,6 +513,13 @@
             },
             "size": {
               "type": "number"
+            },
+            "style": {
+              "enum": [
+                "normal",
+                "italic"
+              ],
+              "type": "string"
             },
             "weight": {
               "type": "number"
@@ -795,6 +809,16 @@
       "properties": {
         "fill": {
           "$ref": "#/definitions/Color"
+        },
+        "font": {
+          "additionalProperties": false,
+          "description": "Text only: a different weight (a step at the middle of the transition; the text reflows to its new width).",
+          "properties": {
+            "weight": {
+              "type": "number"
+            }
+          },
+          "type": "object"
         },
         "height": {
           "type": "number"

@@ -102,10 +102,10 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
 
   // ---- layout epochs: the scene is re-laid-out at every state change. Epoch 0 is the render
   // structure; each later epoch only contributes boxes, which become bx/by/bw/bh/vis tracks.
-  type Geom = { box: Box; hidden: boolean; own?: boolean } // hidden: by itself or an ancestor; own: by itself
+  type Geom = { box: Box; hidden: boolean; own?: boolean; weight?: number } // hidden: by itself or an ancestor; own: by itself; weight: text only
   const geoms = (root: Resolved, out = new Map<string, Geom>(), hiddenAbove = false) => {
     const hidden = hiddenAbove || !!root.hidden
-    out.set(root.id, { box: root.box, hidden, own: !!root.hidden })
+    out.set(root.id, { box: root.box, hidden, own: !!root.hidden, ...(root.type === 'text' ? { weight: root.font?.weight ?? 400 } : {}) })
     for (const c of root.children) geoms(c, out, hidden)
     return out
   }
@@ -164,6 +164,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         write(f.a, 'ctx', { t0: t, t1, to: B.x - f.A.x * s, ease: e }, cueId)
         write(f.a, 'cty', { t0: t, t1, to: B.y - f.A.y * s, ease: e }, cueId)
       }
+      // static font files can't interpolate weight: it switches at the middle of the reflow (ponytail: variable fonts would tween it)
+      if (g.weight !== was.weight && g.weight !== undefined) write(nid, 'weight', { t0: t + ld / 2, t1: t + ld / 2, to: g.weight, ease: 'step' }, cueId, was.weight)
       if (!!g.own !== !!was.own) changes.push({ id: nid, entering: !g.own, clip: clipOf(nid) })
     }
     for (const ch of changes) {

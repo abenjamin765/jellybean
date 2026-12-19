@@ -14,6 +14,7 @@ export interface Font {
   /** @pattern ^[\w -]+$ */
   family: string
   weight: number
+  style?: 'normal' | 'italic'
   /** Relative path to a bundled font file: no URLs, no absolute paths, no `..`. @pattern ^(?![/\\])(?![a-zA-Z][\w+.-]*:)(?!.*\.\.)[\w./ -]+\.(ttf|otf)$ */
   src: string
 }
@@ -51,7 +52,7 @@ export interface Node {
   maxLines?: number
   /** Alignment of wrapped lines inside the box. */
   textAlign?: 'start' | 'center' | 'end'
-  font?: { size: number; weight?: number; /** @pattern ^[\w -]+$ */ family?: string; lineHeight?: number }
+  font?: { size: number; weight?: number; style?: 'normal' | 'italic'; /** @pattern ^[\w -]+$ */ family?: string; lineHeight?: number }
   // path (in the node's own box coordinates)
   /** SVG path data only. @pattern ^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]*$ */
   d?: string
@@ -68,6 +69,8 @@ export interface Paint { fill: Color; stroke: Color; opacity: number; radius: nu
 export interface StateOverride {
   fill?: Color; stroke?: Color; opacity?: number; radius?: number
   width?: number | 'fill'; height?: number; x?: number; y?: number; hidden?: boolean
+  /** Text only: a different weight (a step at the middle of the transition; the text reflows to its new width). */
+  font?: { weight?: number }
   layout?: { dir?: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; /** Main-axis placement of the stack's content (default start). */ justify?: 'start' | 'center' | 'end' }
 }
 export const PAINT_PROPS = ['fill', 'stroke', 'opacity', 'radius'] as const

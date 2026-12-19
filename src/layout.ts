@@ -1,5 +1,5 @@
 // A deliberately small layout engine: stacks (row/column, gap, pad, align, one 'fill' size) and
-// absolute x/y. Not CSS. ponytail: no wrapping/flex-grow ratios; evaluate Yoga if props need them.
+// absolute x/y, plus wrapped text (src/lines.ts). Not CSS. ponytail: no flex-wrap/flex-grow ratios; evaluate Yoga if props need them.
 import { graphemes, type Measurer } from './text'
 import { breakLines, visibleEnd } from './lines'
 import type { Box, Diagnostic, Node, Pad, Resolved } from './model'
@@ -24,7 +24,7 @@ export function applyStates(root: Node, active: Map<string, string>, text: Map<s
     const st = active.get(id)
     if (st && n.states?.[st]) for (const [part, o] of Object.entries(n.states[st])) over.set(part ? `${id}.${part}` : id, o as Partial<Node>)
     const o = over.get(id)
-    const out: Node = { ...n, ...o, layout: o?.layout ? { ...n.layout!, ...o.layout } : n.layout }
+    const out: Node = { ...n, ...o, layout: o?.layout ? { ...n.layout!, ...o.layout } : n.layout, font: o?.font && n.font ? { ...n.font, ...o.font } : n.font }
     if (text.has(id)) out.text = text.get(id)
     if (forced.has(id)) out.hidden = forced.get(id)
     if (n.children) out.children = n.children.map((c, i) => walk(c, kidPrefix, id, i))
@@ -117,6 +117,8 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
       const lineH = t.wrap ? t.wrap.lineHeight : box.h // first line's baseline; later lines add lineHeight
       out.baseline = +(y + (lineH - (ascent + descent)) / 2 + ascent).toFixed(3)
       if (t.wrap) out.wrap = t.wrap
+      const gone = m.missing(n.text ?? '', f)
+      if (gone.length) diagnostics.push({ level: 'warning', code: 'missing-glyph', message: `"${id}": ${f.family ?? 'the font'} has no glyph for ${[...new Set(gone)].join(' ')}; renderers substitute another font and measurement will be off`, path: id })
     }
     if (lay) {
       const [t, r, b, l] = pads(lay.pad)

@@ -146,6 +146,9 @@ measurements).
 
 ## Verified capabilities (evidence)
 
+- **Multi-line text** (`test/text.test.ts`): `breakLines` gives the same line starts as Chromium (`white-space: pre-line`, Inter via @font-face) in 72/72 cases (6 texts × 4 widths × 3 size/weights, with dashes, long words, `\n`, blank lines). Narrowing our width by 6 px breaks 26 of them, so the test is sensitive. Clamp with ellipsis, centred lines, and typing into a wrapping composer (container and the node below grow by exactly the added lines; no height jump over 5 px between 10 ms samples; the rendered line count equals breaking each typed prefix).
+- **Custom fonts** (`test/fonts.test.ts`, macOS Georgia declared as "Brand Serif" with regular, italic and bold faces; skipped where Georgia is absent): the export frame matches the browser player at SSIM 0.990; without the export's family renaming resvg substitutes another face (0.832). A state switching weight 400 → 700 steps at the middle of the transition and widens the box.
+
 | Claim | Evidence |
 |---|---|
 | Direct seek = forward playback = reverse playback = JSON round-trip, every frame | `test/core.test.ts` "determinism" — 571 frames hashed four ways |
@@ -234,7 +237,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 - 60 fps playback not yet measured on a documented machine (the in-app browser pane throttled rAF to 30 Hz). `evaluate+renderSVG+innerHTML` ≈ 0.1 ms per call measured in-page, excluding paint.
 - WebP/GIF hold every frame in memory (refuses > 2 GB; use `--width`/`--fps`). GIF palettes are per frame, so long
   gradients may dither. Standalone SVG frames are bigger than the player's (outlined text, ~75 KB at 720p).
-- Text: bundled Inter only; no fallback fonts, no multi-line wrapping, no bidi/CJK testing.
+- Text: no fallback chain (a `missing-glyph` warning instead), no hyphenation or break-anywhere, no bidi/CJK testing. Font weight changes are steps (static files). Wrapped text breaks lines with the base weight's advances, so a state that changes weight on wrapped text may break slightly differently from Chrome.
 - Player redraws via `innerHTML` each frame (fine at ~40 nodes; patch attributes if scenes grow).
 
 ## Next steps

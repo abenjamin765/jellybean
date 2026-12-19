@@ -15,7 +15,7 @@ Imports used by the examples:
 | `column(opts, ...children)` / `row(opts, ...children)` | A stack. `gap`, `pad` (number or `[t, r, b, l]`), `align` (cross axis: start/center/end), `justify` (main axis: start/center/end), `kind: 'rect'` to paint it |
 | `group(opts, ...children)` | No layout: children sit at their own `x`/`y` |
 | `rect(opts, ...children)` | A painted box |
-| `text({ text, font: { size, weight }, fill })` | One line of text, measured with the bundled font |
+| `text({ text, font: { size, weight, style, family, lineHeight }, fill })` | Text, measured at compile time with the production's fonts. One line unless it wraps: `maxWidth` wraps and shrinks the box to the widest line; a numeric `width` wraps to exactly that width. `textAlign` (start/center/end), `maxLines` (clamps with an ellipsis), `\n` forces a break. Line breaks match Chrome (`white-space: pre-line`) |
 | `path({ d, width, height, stroke })` | SVG path data in the node's own box |
 | `ref(node)` | A handle with `.id` and `.part('a.b')` for targeting parts |
 
@@ -47,7 +47,7 @@ states: { focused: { field: { stroke: theme.accent }, 'field.input.caret': { opa
 | `reveal(t, { by: 'node' \| 'word', from: 'below' \| 'fade' \| 'scale', duration, stagger })` | Bring something in (it is invisible until its reveal) |
 | `hide(t, { duration })` | Fade something out |
 | `state(t, name, { duration })` | Switch a node to a named state (relayouts animate) |
-| `type(t, text, { interval })` | Type into a text node; a sibling `caret` follows and a sibling `placeholder` clears |
+| `type(t, text, { interval })` | Type into a text node; a sibling `caret` follows (`tx`, and `ty` across lines) and a sibling `placeholder` clears. Into wrapping text, each new line relayouts the scene, so a composer and everything below it grow smoothly |
 | `morph(from, to, { duration, ease })` | Shared-element transition: `from` becomes `to` (usually hidden), across the scene |
 | `set(t, prop, value, { duration, ease })` | Animate any track directly (escape hatch) |
 | `highlight(t, { on, color, width, duration })` | A ring via the target's stroke. `on: false` removes it (for targets without their own stroke) |
@@ -90,6 +90,8 @@ production({ size, fps?, background?, seed?, fonts, stage, script, tail?, poster
 | `SideNav({ id, items, width, hidden })` | `.item(i)`; states `at0..atN` move the selection |
 | `Button({ id, label, variant: 'primary' \| 'secondary' })` | `label` |
 | `Block({ id, width, height })` | A placeholder block (raw material for assembly) |
+
+Fonts: `fonts` lists every face a production uses, `{ family, weight, style?, src }`, with `src` a relative path inside the project. Any family name works: the browser player registers it as declared, and export renames each run to the name inside the file it resolves to, so resvg finds it. Matching is like CSS: family, then style, then the nearest weight. A glyph missing from the face gives a `missing-glyph` warning; there is no fallback chain, so add a face that covers it. A state can change a text node's weight (`states: { on: { '': { font: { weight: 700 } } } }`): it switches at the middle of the transition and the text reflows.
 
 The `INTER` font set, `THEME` defaults and `theme.*` tokens also come from here.
 
@@ -140,6 +142,7 @@ It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments
 | `missing-target`, `ambiguous-target` | error | A cue's target id matches nothing, or several things |
 | `missing-state` | error | `state(t, name)` where the node has no such state |
 | `type-target` | error | `type` on a node that is not text |
+| `missing-glyph` | warning | The text's font has no glyph for some characters; renderers would substitute and measurement would be off |
 | `conflict` | error | Two cues write the same property at overlapping times |
 | `duplicate-id`, `schema`, `version`, `fps` | error | Malformed source |
 | `missing-param`, `unknown-param`, `param-value` | error | Parameter binding |

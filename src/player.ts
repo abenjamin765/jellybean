@@ -105,7 +105,7 @@ export class UIProduction extends HTMLElement {
       const url = new URL(f.src, base).href
       if (loadedFonts.has(url)) continue
       loadedFonts.add(url)
-      const face = new FontFace(f.family, `url(${url})`, { weight: String(f.weight) })
+      const face = new FontFace(f.family, `url(${url})`, { weight: String(f.weight), style: f.style ?? 'normal' })
       document.fonts.add(face)
       face.load().then(() => this.#draw(), () => console.warn(`ui-production: font failed ${url}`))
     }

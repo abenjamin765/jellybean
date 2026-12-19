@@ -154,3 +154,42 @@ export function Notice(o: { id: string; title: string; body: string; hidden?: bo
     id: o.id,
   })
 }
+
+/** A plain placeholder block: the raw material an interface assembles from (hero 01). */
+export function Block(o: { id: string; width: number; height: number; fill?: string; radius?: number }) {
+  return ref({ ...rect({ id: o.id, width: o.width, height: o.height, radius: o.radius ?? 8, fill: o.fill ?? theme.accentSoft }), id: o.id })
+}
+
+/** A metric card. Parts: `label`, `value` (empty until typed). */
+export function StatCard(o: { id: string; label: string; value?: string; hidden?: boolean }) {
+  const r = ref({
+    ...column({ id: o.id, kind: 'rect', width: 'fill', pad: 14, gap: 6, radius: 14, fill: theme.surface, stroke: theme.divider, strokeWidth: 1, hidden: o.hidden },
+      text({ id: 'label', text: o.label, font: { size: 12, weight: 500 }, fill: theme.muted }),
+      text({ id: 'value', text: o.value ?? '', font: { size: 24, weight: 700 }, fill: theme.ink })),
+    id: o.id,
+  })
+  return { ...r, value: r.part('value') }
+}
+
+/** A bar chart card whose bars start flat. State `filled` grows them to their values (0–1). */
+export function BarChart(o: { id: string; title: string; values: number[]; height?: number; hidden?: boolean }) {
+  const h = o.height ?? 120
+  return ref({
+    ...column({ id: o.id, kind: 'rect', width: 'fill', pad: 16, gap: 12, radius: 14, fill: theme.surface, stroke: theme.divider, strokeWidth: 1, hidden: o.hidden,
+      states: { filled: Object.fromEntries(o.values.map((v, i) => [`bars.b${i}`, { height: Math.max(4, Math.round(v * h)) }])) } },
+      text({ id: 'title', text: o.title, font: { size: 13, weight: 600 }, fill: theme.body }),
+      row({ id: 'bars', width: 'fill', height: h, gap: 8, align: 'end' },
+        ...o.values.map((_, i) => rect({ id: `b${i}`, width: 'fill', height: 4, radius: 4, fill: i === o.values.length - 1 ? theme.accent : theme.accentSoft })))),
+    id: o.id,
+  })
+}
+
+/** A sidebar of navigation items; the first is selected. */
+export function SideNav(o: { id: string; items: string[]; width?: number; hidden?: boolean }) {
+  return ref({
+    ...column({ id: o.id, kind: 'rect', width: o.width ?? 150, pad: 10, gap: 4, radius: 14, fill: theme.well, hidden: o.hidden },
+      ...o.items.map((label, i) => row({ id: `i${i}`, kind: 'rect', width: 'fill', pad: [8, 10, 8, 10], radius: 8, fill: i === 0 ? theme.accentSoft : theme.well },
+        text({ id: 'label', text: label, font: { size: 13, weight: i === 0 ? 600 : 500 }, fill: i === 0 ? theme.accent : theme.body })))),
+    id: o.id,
+  })
+}

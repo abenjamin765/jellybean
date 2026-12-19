@@ -5,3 +5,4 @@ out
 experiments/out/frames
 experiments/out/*.mp4
 experiments/out/*.gif
+.worktrees

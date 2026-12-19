@@ -6,6 +6,7 @@ import { boxAt } from '../src/render-svg'
 import { index } from '../src/layout'
 import type { Compiled } from '../src/model'
 import assemble from '../examples/assemble'
+import impossible from '../examples/impossible'
 
 const baseDir = new URL('..', import.meta.url).pathname
 const node = (c: Compiled, suffix: string) => [...index(c.scene)].find(([id]) => id === suffix || id.endsWith(`.${suffix}`))![1]
@@ -28,5 +29,22 @@ describe('hero 01: the interface assembles itself', () => {
     expect(Math.abs(app.x + app.w / 2 - c.size[0] / 2)).toBeLessThan(1)
     expect(evaluate(c, end).values[`${node(c, 'mrr.value').id}:chars`]).toBe(6)
     expect(at(c, end, 'chart.bars.b6').h).toBeGreaterThan(150)
+  })
+})
+
+describe('hero 04: the impossible interface', () => {
+  const c = assertValid(compile(impossible, { baseDir }))
+  it('compiles cleanly', () => expect(c.diagnostics).toEqual([]))
+  it('a headline word becomes UI text, the button becomes the page, a card leaves the window and lands outside it', () => {
+    const end = c.duration
+    expect(vis(c, end, 'headline.w3')).toBe(0)
+    expect(vis(c, end, 'cmd.word')).toBe(1)
+    expect([vis(c, end, 'upgrade'), vis(c, end, 'pricing'), vis(c, end, 'home')]).toEqual([0, 1, 0])
+    expect([vis(c, end, 'pro'), vis(c, end, 'widget')]).toEqual([0, 1])
+    const app = at(c, end, 'app'), w = at(c, end, 'widget')
+    expect(w.x).toBeGreaterThan(app.x + app.w) // outside the window
+    // the flying card is lifted above the scene while it crosses the window's clipped edge
+    const drag = c.cues.find((q) => q.action === 'drag')!
+    expect(evaluate(c, (drag.t0 + drag.t1) / 2).values[`${node(c, 'pro').id}:lift`]).toBe(1)
   })
 })

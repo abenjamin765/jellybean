@@ -191,6 +191,10 @@
         "name": {
           "type": "string"
         },
+        "prosody": {
+          "$ref": "#/definitions/Prosody",
+          "description": "Default amounts for text score cues (hold, rest, rush, stress) and optional punctuation pauses."
+        },
         "reveal": {
           "additionalProperties": false,
           "description": "Defaults for reveal cues that don't say.",
@@ -319,6 +323,31 @@
         }
       ]
     },
+    "Prosody": {
+      "additionalProperties": false,
+      "description": "Default amounts for score cues; supplied by direction presets.",
+      "properties": {
+        "hold": {
+          "$ref": "#/definitions/Ms"
+        },
+        "punctuation": {
+          "$ref": "#/definitions/Ms",
+          "description": "Pause after sentence-ending words (half after clause punctuation), with or without a score. Default 0."
+        },
+        "rest": {
+          "$ref": "#/definitions/Ms"
+        },
+        "rush": {
+          "description": "Interval multiplier inside `rush` (0.5 = twice as quick).",
+          "type": "number"
+        },
+        "stress": {
+          "description": "Typing interval multiplier on `stress`ed words (deliberate).",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "Resolved": {
       "additionalProperties": false,
       "description": "A node after layout: absolute stage-space box, full id, text metrics.",
@@ -409,6 +438,13 @@
         "radius": {
           "type": "number"
         },
+        "score": {
+          "description": "Text only: how the words are performed when revealed by word or typed (src/score.ts). The text stays plain text.",
+          "items": {
+            "$ref": "#/definitions/ScoreMark"
+          },
+          "type": "array"
+        },
         "screen": {
           "description": "Screen space: drawn over the scene, unaffected by the camera (title cards, captions, lower-thirds). Only on direct children of the stage.",
           "type": "boolean"
@@ -484,6 +520,69 @@
         "children",
         "id",
         "type"
+      ],
+      "type": "object"
+    },
+    "ScoreCue": {
+      "description": "Score cues (a small proven subset). Tempo: `rush` (quicker through the range). Pause: `rest` (before it), `hold` (after it). Emphasis: `stress`, `soften`. Grouping: `reveal` (the range arrives as one unit). Motion: `enter` (entrance for these words when revealed: `enter` field, default below).",
+      "enum": [
+        "hold",
+        "rest",
+        "rush",
+        "stress",
+        "soften",
+        "reveal",
+        "enter"
+      ],
+      "type": "string"
+    },
+    "ScoreMark": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "items": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          ],
+          "description": "A word (\"never\", \"never#2\" for the second), a word index, or an inclusive [from, to] range of either."
+        },
+        "cues": {
+          "items": {
+            "$ref": "#/definitions/ScoreCue"
+          },
+          "type": "array"
+        },
+        "enter": {
+          "enum": [
+            "below",
+            "fade",
+            "scale"
+          ],
+          "type": "string"
+        },
+        "ms": {
+          "$ref": "#/definitions/Ms",
+          "description": "Length of `rest` / `hold` (else the direction's prosody)."
+        }
+      },
+      "required": [
+        "at",
+        "cues"
       ],
       "type": "object"
     },

@@ -19,7 +19,7 @@ Both schemas are generated from `src/model.ts` (`pnpm schema`). The CLI validate
   "fonts": [{ "family": "Inter", "weight": 600, "src": "assets/fonts/Inter-SemiBold.ttf" },
             { "family": "Brand Serif", "weight": 400, "style": "italic", "src": "assets/brand/Serif-Italic.ttf" }],  // any declared family; matched like CSS
   "params": { "headline": { "type": "string", "default": "Find anything." }, "canvas": { "type": "color", "default": "#eceef4" } },
-  "direction": "commercial",                   // or { "name": "x", "tempo": 1.1, "hold": 250, … }
+  "direction": "commercial",                   // or { "name": "x", "tempo": 1.1, "hold": 250, "prosody": { "rest": 300, "punctuation": 250 }, … }
   "tail": 900,                                 // ms after the last cue
   "poster": 4200,                              // optional poster time (default: chosen by the compiler)
   "stage": { "type": "group", "children": [ … ] },
@@ -50,6 +50,7 @@ Both schemas are generated from `src/model.ts` (`pnpm schema`). The CLI validate
   "maxWidth": 320, "maxLines": 3, "textAlign": "start",   // text only: wrap (or a numeric width), clamp with "…", align lines
   "d": "M0 0L10 10",
   "states": { "focused": { "": { "stroke": "{{accent}}" }, "input.caret": { "opacity": 1 } } },
+  "score": [{ "at": "never", "cues": ["rest", "stress"] }, { "at": ["have", "chase"], "cues": ["rush"], "ms": 0 }],  // text only (docs/api.md, Text score)
   "children": [ … ]
 }
 ```
@@ -83,6 +84,7 @@ Actions (targets are full ids or unique suffixes):
 
 ```jsonc
 { "action": "reveal", "target": "title", "by": "word", "from": "below", "duration": 600, "stagger": 70 }
+{ "action": "type", "target": "composer.input.query", "text": "…", "interval": 42, "score": [{ "at": "week?", "cues": ["hold"], "ms": 900 }] }
 { "action": "hide", "target": "title", "duration": 300 }
 { "action": "state", "target": "search", "state": "focused", "duration": 200 }
 { "action": "type", "target": "search.field.input.query", "text": "quarterly report", "interval": 55 }

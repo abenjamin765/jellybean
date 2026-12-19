@@ -60,6 +60,33 @@ Durations are milliseconds. If a cue doesn't give one, it takes the house defaul
 
 **Eases** are `linear`, `in`, `out`, `inOut`, `house`, `settle`, `trip`, `layout` and `step`, or a cubic-bezier `[x1, y1, x2, y2]`.
 
+## Text score
+
+A score says how a text's words are performed: when each arrives in a word reveal, and the cadence when it is typed. The text stays plain, readable text with or without one (and in the poster frame, which is what reduced motion shows). Put it on the text node (`text({ …, score })`, used by `reveal(t, { by: 'word' })` and `type`), or on a type cue (`type(t, text, { score })`, which wins).
+
+```ts
+score: [
+  { at: 'Your', cues: ['rest'], ms: 650 },        // a hesitation before the word
+  { at: ['stood', 'team.'], cues: ['rush'] },      // a burst through the range
+  { at: 'quick', cues: ['stress'] },               // emphasis
+  { at: 'week?', cues: ['hold'], ms: 900 },        // a dwell after it (the last word: the pause before what's next)
+]
+```
+
+- **`at`:** a word (`'never'`, or `'never#2'` for its second occurrence; matched ignoring case and surrounding punctuation), a word index, or an inclusive `[from, to]` range of either. Words are whitespace-separated; word `i` is the token `w{i}`, and `head.w3` is a target (for `camera.fit`, `highlight`, …) even before a reveal.
+- **Cues:** `rest` (pause before), `hold` (pause after), `rush` (quicker through the range), `stress`, `soften`, `reveal` (the range arrives as one unit), `enter` (with `enter: 'below' | 'fade' | 'scale'`, the entrance for those words).
+
+| Cue | In a word reveal | In typing |
+|---|---|---|
+| `rest` / `hold` | Gap before / after the word | Pause before its first character / after its last |
+| `rush` | Stagger × `prosody.rush` | Intervals × `prosody.rush` |
+| `stress` | Larger lift, overshoots to 1.08× and settles | Intervals × `prosody.stress` (deliberate) |
+| `soften` | Half the lift; settles at 0.72 opacity | No effect (`score-ignored` warning) |
+| `reveal` | The range starts together | The range lands at once (like autocomplete) |
+| `enter` | Overrides the reveal's `from` | No effect (`score-ignored` warning) |
+
+Amounts come from the direction's `prosody` (`{ hold, rest, rush, stress, punctuation }`; defaults 420 ms, 300 ms, 0.5, 1.6, 0; `commercial` and `tutorial` set their own). `punctuation: 250` adds a pause after sentence-ending words (half after commas) to every scored-or-not word reveal and typed run. Without a score and with `punctuation` 0, nothing changes. See `examples/score.ts`.
+
 ## production(opts)
 
 ```ts
@@ -142,6 +169,9 @@ It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments
 | `missing-target`, `ambiguous-target` | error | A cue's target id matches nothing, or several things |
 | `missing-state` | error | `state(t, name)` where the node has no such state |
 | `type-target` | error | `type` on a node that is not text |
+| `score-token` | error | A score mark names a word the text doesn't have, or a range that runs backwards |
+| `score-cue` | error | An unknown score cue |
+| `score-ignored` | warning | `soften` or `enter` in a typing score (they only shape reveals) |
 | `missing-glyph` | warning | The text's font has no glyph for some characters; renderers would substitute and measurement would be off |
 | `conflict` | error | Two cues write the same property at overlapping times |
 | `duplicate-id`, `schema`, `version`, `fps` | error | Malformed source |

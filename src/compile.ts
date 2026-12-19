@@ -3,6 +3,7 @@
 import { applyStates, index, layout } from './layout'
 import { createMeasurer, graphemes, type Measurer } from './text'
 import { alignOffset, breakLines, visibleEnd } from './lines'
+import { DEFAULT_PROSODY, perform, revealStarts, typingDelay, wordSpans } from './score'
 import { bind, type ParamValues } from './params'
 import { sample } from './timeline'
 import { direct, resolveDirection, type Direction } from './direction'
@@ -42,6 +43,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const src = bound.source
   const script = dir ? direct(src.script, dir) : src.script
   const motion: Ease = dir?.ease ?? 'house'
+  const prosody = { ...DEFAULT_PROSODY, ...dir?.prosody }
   const err = (code: string, message: string, path?: string) => diagnostics.push({ level: 'error', code, message, path })
   if (src.version !== 1) err('version', `unsupported source version ${src.version}`)
   if (!(Number.isInteger(src.fps) && src.fps > 0)) err('fps', 'fps must be a positive integer')
@@ -252,6 +254,11 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const target = (id: string, path: string): Resolved | undefined => {
     const exact = nodes.get(id)
     if (exact) return exact
+    const tok = /^(.+)\.(w\d+(?:_2)?)$/.exec(id) // a word of a text node, addressable before any reveal splits it
+    if (tok) {
+      const base = nodes.get(tok[1]) ?? [...nodes.entries()].find(([k]) => k.endsWith(`.${tok[1]}`))?.[1]
+      if (base?.type === 'text' && base.graphemes) { splitWords(base); const w = nodes.get(`${base.id}.${tok[2]}`); if (w) return w }
+    }
     const hits = [...nodes.keys()].filter((k) => k.endsWith(`.${id}`))
     if (hits.length === 1) return nodes.get(hits[0])
     if (hits.length > 1) err('ambiguous-target', `"${id}" matches ${hits.join(', ')}`, path)
@@ -278,6 +285,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   }
 
   /** Split a text node into per-word text children so each word can carry its own tracks. */
+  const wordOf = new Map<string, number>() // word part id → word index
   const splitWords = (node: Resolved) => {
     if (node.type !== 'text' || !node.graphemes) return node.children
     const gs = node.graphemes, adv = node.advances!
@@ -287,18 +295,23 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const lineOf = (i: number) => Math.max(0, lines.findIndex(([s0, e0]) => i >= s0 && i < e0))
     const lh = node.wrap?.lineHeight ?? node.box.h
     const lineX = (k: number) => { const [s0, e0] = lines[k]; return node.wrap ? alignOffset(node.wrap.align, node.box.w, adv[visibleEnd(gs, s0, e0)] - adv[s0]) - adv[s0] : 0 }
+    // token ids: word i (whitespace-separated, as the score counts them) is `w{i}`; a word broken across lines
+    // at a dash continues as `w{i}_2`
+    const spans = wordSpans(gs)
     let i = 0
     while (i < gs.length) {
       if (gs[i] === ' ' || gs[i] === '\n') { i++; continue }
       let j = i
       while (j < gs.length && gs[j] !== ' ' && gs[j] !== '\n' && (j === i || lineOf(j) === lineOf(i))) j++
       const wg = gs.slice(i, j), k = lineOf(i)
+      const wi = spans.findIndex(([s0, e0]) => i >= s0 && i < e0)
       const w: Resolved = {
-        id: `${node.id}.w${words.length}`, type: 'text', text: wg.join(''), font: node.font, fill: node.fill,
+        id: `${node.id}.w${wi}${i > spans[wi][0] ? '_2' : ''}`, type: 'text', text: wg.join(''), font: node.font, fill: node.fill,
         box: { x: node.box.x + lineX(k) + adv[i], y: node.box.y + k * lh, w: adv[j] - adv[i], h: lh }, baseline: r3(node.baseline! + k * lh),
         graphemes: wg, advances: adv.slice(i, j + 1).map((a) => r3(a - adv[i])), children: [],
       }
       words.push(w)
+      wordOf.set(w.id, wi)
       nodes.set(w.id, w)
       i = j
     }
@@ -324,15 +337,26 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const node = target(cue.target, path)
         if (!node) return t
         const d = cue.duration ?? 520
-        const parts = cue.by === 'word' ? splitWords(node) : [node]
         const gap = cue.stagger ?? 70
+        // a score (or the direction's punctuation pauses) times and shapes each word; without one, an even stagger
+        const scored = cue.by === 'word' && node.type === 'text' && node.graphemes && (node.score?.length || prosody.punctuation)
+        const perf = scored ? perform(node.graphemes!, node.score, prosody, (code, msg) => err(code, `"${node.id}": ${msg}`, path)) : undefined
+        const starts = perf && revealStarts(perf, t, gap, prosody)
+        const parts = cue.by === 'word' ? splitWords(node) : [node]
+        let end = t
         parts.forEach((p, i) => {
-          const at = t + i * gap
-          write(p.id, 'opacity', { t0: at, t1: at + d, to: 1, ease: 'out' }, id, 0)
-          if (cue.from === 'scale') write(p.id, 'scale', { t0: at, t1: at + d, to: 1, ease: 'settle' }, id, 0.94)
-          else if (cue.from !== 'fade') write(p.id, 'ty', { t0: at, t1: at + d, to: 0, ease: 'settle' }, id, cue.by === 'word' ? 0.35 * (p.font?.size ?? 16) : 16)
+          const q = perf?.[wordOf.get(p.id) ?? -1]
+          const at = q ? starts![wordOf.get(p.id)!] : t + i * gap
+          const from = q?.enter ?? cue.from, dd = q?.stress ? d * 1.25 : d
+          write(p.id, 'opacity', { t0: at, t1: at + dd, to: q?.soften ? 0.72 : 1, ease: 'out' }, id, 0)
+          if (q?.stress) { // arrives bigger and settles: a beat of weight on the word
+            write(p.id, 'scale', { t0: at, t1: at + dd * 0.5, to: 1.08, ease: 'out' }, id, from === 'scale' ? 0.9 : 1)
+            write(p.id, 'scale', { t0: at + dd * 0.5, t1: at + dd * 1.1, to: 1, ease: 'settle' }, id)
+          } else if (from === 'scale') write(p.id, 'scale', { t0: at, t1: at + dd, to: 1, ease: 'settle' }, id, 0.94)
+          if (from !== 'fade' && from !== 'scale') write(p.id, 'ty', { t0: at, t1: at + dd, to: 0, ease: 'settle' }, id, (cue.by === 'word' ? 0.35 * (p.font?.size ?? 16) : 16) * (q?.stress ? 1.8 : q?.soften ? 0.5 : 1))
+          end = Math.max(end, at + dd * (q?.stress ? 1.1 : 1))
         })
-        return t + (parts.length - 1) * gap + d
+        return perf ? end + (perf.at(-1)?.hold ?? 0) : t + (parts.length - 1) * gap + d
       }
       case 'hide': {
         const node = target(cue.target, path)
@@ -370,8 +394,14 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const gs = node.graphemes, adv = node.advances, wrap = node.wrap
         // wrapped text: each time the typed text gains (or loses) a line, the scene relayouts so its container grows
         let shownLines = wrap ? Math.max(1, Math.round(geom(node, t).box.h / wrap.lineHeight)) : 1
+        const score = cue.score ?? node.score
+        const perf = score?.length || prosody.punctuation ? perform(gs, score, prosody, (code, msg) => err(code, `"${node.id}": ${msg}`, path)) : undefined
+        for (const mk of score ?? []) for (const c of mk.cues) if (c === 'enter' || c === 'soften')
+          diagnostics.push({ level: 'warning', code: 'score-ignored', message: `"${node.id}": "${c}" has no effect on typing`, path })
+        const spans = wordSpans(gs)
         gs.forEach((_, i) => {
-          at += (cue.interval ?? 55) * (0.6 + 0.8 * random())
+          const base = (cue.interval ?? 55) * (0.6 + 0.8 * random())
+          at += perf ? typingDelay(perf, spans, i, base, prosody) : base
           write(node.id, 'chars', { t0: at, t1: at, to: i + 1, ease: 'step' }, id, 0)
           let cx = adv[i + 1], cy = 0
           if (wrap) {
@@ -388,7 +418,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           if (placeholder && i === 0) write(placeholder.id, 'opacity', { t0: at, t1: at, to: 0, ease: 'step' }, id)
         })
         typed.set(node.id, cue.text)
-        return at
+        return at + (perf?.at(-1)?.hold ?? 0) // a hold on the last word: the pause before whatever comes next (send)
       }
       case 'state': {
         const node = target(cue.target, path)

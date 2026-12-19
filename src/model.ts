@@ -62,10 +62,37 @@ export interface Node {
    * whose resolved boxes are interpolated.
    */
   states?: Record<string, Record<string, StateOverride>>
+  /** Text only: how the words are performed when revealed by word or typed (src/score.ts). The text stays plain text. */
+  score?: ScoreMark[]
   children?: Node[]
 }
 
 export interface Paint { fill: Color; stroke: Color; opacity: number; radius: number }
+/**
+ * Score cues (a small proven subset). Tempo: `rush` (quicker through the range). Pause: `rest` (before it),
+ * `hold` (after it). Emphasis: `stress`, `soften`. Grouping: `reveal` (the range arrives as one unit).
+ * Motion: `enter` (entrance for these words when revealed: `enter` field, default below).
+ */
+export type ScoreCue = 'hold' | 'rest' | 'rush' | 'stress' | 'soften' | 'reveal' | 'enter'
+export interface ScoreMark {
+  /** A word ("never", "never#2" for the second), a word index, or an inclusive [from, to] range of either. */
+  at: string | number | [string | number, string | number]
+  cues: ScoreCue[]
+  /** Length of `rest` / `hold` (else the direction's prosody). */
+  ms?: Ms
+  enter?: 'below' | 'fade' | 'scale'
+}
+/** Default amounts for score cues; supplied by direction presets. */
+export interface Prosody {
+  hold?: Ms; rest?: Ms
+  /** Interval multiplier inside `rush` (0.5 = twice as quick). */
+  rush?: number
+  /** Typing interval multiplier on `stress`ed words (deliberate). */
+  stress?: number
+  /** Pause after sentence-ending words (half after clause punctuation), with or without a score. Default 0. */
+  punctuation?: Ms
+}
+
 export interface StateOverride {
   fill?: Color; stroke?: Color; opacity?: number; radius?: number
   width?: number | 'fill'; height?: number; x?: number; y?: number; hidden?: boolean
@@ -107,7 +134,7 @@ export type Cue =
   | { action: 'hide'; target: Target; duration?: Ms }
   | { action: 'move'; target: Target; duration?: Ms }
   | { action: 'click'; target: Target }
-  | { action: 'type'; target: Target; text: string; interval?: Ms }
+  | { action: 'type'; target: Target; text: string; interval?: Ms; /** Cadence for this text (else the node's score). */ score?: ScoreMark[] }
   | { action: 'state'; target: Target; state: string; duration?: Ms }
   /** Shared-element transition: `target` (visible) becomes `to` (a different node, usually hidden). */
   | { action: 'morph'; target: Target; to: Target; duration?: Ms; ease?: Ease }

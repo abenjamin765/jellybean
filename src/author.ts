@@ -1,7 +1,7 @@
 // The authoring surface: small functions that build plain JSON (Node, Cue, Source).
 // Nothing here animates; it only describes intent for compile().
 import { THEME, type Theme } from './theme'
-import type { Cue, Ease, Font, Node, Pad, Source, Value } from './model'
+import type { Cue, Ease, Font, Node, Pad, ScoreMark, Source, Value } from './model'
 
 /** A placed prop: its node plus refs to its named parts. */
 export interface Ref { id: string; node: Node; part(name: string): string }
@@ -32,7 +32,7 @@ export const stagger = (gap: number, cues: Cue[]): Cue => ({ par: cues, stagger:
 export const wait = (ms: number): Cue => ({ wait: ms })
 export const reveal = (t: Targetish, o: { by?: 'node' | 'word'; from?: 'below' | 'fade' | 'scale'; duration?: number; stagger?: number } = {}): Cue => ({ action: 'reveal', target: tid(t), ...o })
 export const hide = (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'hide', target: tid(t), ...o })
-export const type = (t: Targetish, text: string, o: { interval?: number } = {}): Cue => ({ action: 'type', target: tid(t), text, ...o })
+export const type = (t: Targetish, text: string, o: { interval?: number; score?: ScoreMark[] } = {}): Cue => ({ action: 'type', target: tid(t), text, ...o })
 export const state = (t: Targetish, name: string, o: { duration?: number } = {}): Cue => ({ action: 'state', target: tid(t), state: name, ...o })
 export const morph = (from: Targetish, to: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'morph', target: tid(from), to: tid(to), ...o })
 export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })

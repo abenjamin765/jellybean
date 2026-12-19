@@ -80,6 +80,7 @@ The library is young, and a fourth genre (say, a mobile onboarding flow or a dat
 
 - A text node holds one string. A caption that changes per step needs one node per line, revealed and hidden in turn (walkthrough, case study).
 - *Since:* text wraps (`maxWidth` or `width`), aligns, and clamps with an ellipsis. Line breaks match Chromium in 72 of 72 test cases. Typing into wrapping text grows its container smoothly. Productions can declare their own font families and italic faces, and a state can switch a text's weight. That weight change is a step, not a tween, because static font files can't interpolate.
+- *Since:* a text score (rest, hold, rush, stress, soften, reveal, enter) gives word reveals real emphasis and typing a human cadence, from a few marks per text; words are addressable as `id.w{i}`.
 - Still open: there's no fallback chain (a missing glyph only warns), no hyphenation or `overflow-wrap: anywhere` (a long URL overflows as in Chrome's default), and bidirectional text and CJK are untested.
 
 **3. Composition still involves coordinates and trial.**

@@ -4,7 +4,7 @@
 //
 // Override rules: a direction only fills what a cue leaves unset (reveal style, stagger, ease, camera zoom);
 // `tempo` and `hold` apply to every cue. To override a preset, spread it: `{ ...DIRECTIONS.tutorial, tempo: 1.2 }`.
-import type { Cue, Ease, Ms } from './model'
+import type { Cue, Ease, Ms, Prosody } from './model'
 
 export interface Direction {
   name: string
@@ -18,13 +18,15 @@ export interface Direction {
   hold?: Ms
   /** Multiplies camera fit zoom limits (default limit 2). */
   zoom?: number
+  /** Default amounts for text score cues (hold, rest, rush, stress) and optional punctuation pauses. */
+  prosody?: Prosody
 }
 
 export const DIRECTIONS = {
   /** Brisk and confident: short holds, punchy scale-ins, tighter camera. */
-  commercial: { name: 'commercial', tempo: 0.8, ease: 'house', reveal: { from: 'scale', stagger: 55 }, hold: 0, zoom: 1.15 },
+  commercial: { name: 'commercial', tempo: 0.8, ease: 'house', reveal: { from: 'scale', stagger: 55 }, hold: 0, zoom: 1.15, prosody: { hold: 300, rest: 220, rush: 0.45, stress: 1.4 } },
   /** Paced for learning: slower, soft eases, fades, and a beat after every action. */
-  tutorial: { name: 'tutorial', tempo: 1.3, ease: 'inOut', reveal: { from: 'fade', stagger: 110 }, hold: 450, zoom: 1 },
+  tutorial: { name: 'tutorial', tempo: 1.3, ease: 'inOut', reveal: { from: 'fade', stagger: 110 }, hold: 450, zoom: 1, prosody: { hold: 520, rest: 360, rush: 0.6, stress: 1.7 } },
 } satisfies Record<string, Direction>
 
 export const resolveDirection = (d: Direction | string | undefined): Direction | undefined => {

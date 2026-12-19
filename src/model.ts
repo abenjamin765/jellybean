@@ -104,7 +104,7 @@ export type Cue =
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
   /** Show or hide the cursor actor (fades over `duration`, default 250 ms). */
   | { action: 'cursor'; visible: boolean; duration?: Ms }
-  | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; reset?: true; duration?: Ms; ease?: Ease }
+  | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel). Default: the whole frame. */ area?: [number, number, number, number]; reset?: true; duration?: Ms; ease?: Ease }
 
 export interface Source {
   version: 1

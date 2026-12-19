@@ -4,8 +4,11 @@ import { assertValid, compile } from '../src/compile'
 import { evaluate } from '../src/timeline'
 import { renderSVG } from '../src/render-svg'
 import { column, group, production, text } from '../src/author'
-import { INTER } from '../src/props'
+import { INTER, THEME } from '../src/props'
 import commercial from '../examples/ref-commercial'
+import walkthrough from '../examples/ref-walkthrough'
+import { boxAt } from '../src/render-svg'
+import { index } from '../src/layout'
 
 const baseDir = new URL('..', import.meta.url).pathname
 const sampled = (c: ReturnType<typeof compile>, step = 100) => Array.from({ length: Math.floor(c.duration / step) + 1 }, (_, i) => evaluate(c, i * step))
@@ -48,5 +51,49 @@ describe('reference 1: cinematic commercial', () => {
     const cuts = c.cues.filter((q) => q.action === 'camera' && q.t1 === q.t0)
     expect(cuts.length).toBeGreaterThanOrEqual(1)
     expect(c.scene.children.filter((n) => n.screen).map((n) => n.id)).toEqual(['title', 'end'])
+  })
+})
+
+describe('reference 2: instructional walkthrough', () => {
+  const c = assertValid(compile(walkthrough, { baseDir }))
+  const nodes = index(c.scene)
+  const find = (suffix: string) => [...nodes.values()].find((n) => n.id === suffix || n.id.endsWith(`.${suffix}`))!
+  /** a node's box on screen at t (stage → screen through the camera) */
+  const onScreen = (id: string, t: number) => {
+    const f = evaluate(c, t), b = boxAt(find(id), f.values), z = num(f, 'camera:zoom', 1)
+    return { x: (b.x - num(f, 'camera:cx', 640)) * z + 640, w: b.w * z }
+  }
+  it('compiles cleanly under the tutorial direction', () => {
+    expect(c.diagnostics).toEqual([])
+    expect(c.direction?.name).toBe('tutorial')
+  })
+  it('motion language: the cursor does every step, each control is ringed before it is clicked', () => {
+    const clicks = c.cues.filter((q) => q.action === 'click')
+    expect(clicks.map((q) => q.target!.split('.').at(-1))).toEqual(['i2', 'invite', 'field', 'editor', 'send'])
+    for (const q of clicks.filter((q) => !['field', 'editor'].includes(q.target!.split('.').at(-1)!)))
+      expect(evaluate(c, q.t0).values[`${find(q.target!).id}:strokeWidth`]).toBe(3)
+    const end = evaluate(c, c.duration)
+    for (let i = 0; i < 4; i++) expect(end.values[`guide.card.s${i}.dot:fill`]).toBe(THEME.success) // every step ticked off
+    expect(num(end, `${find('m3').id}:vis`, 0)).toBe(1)
+  })
+  it('the camera frames the form beside the screen-space guide, never under it', () => {
+    const typing = c.cues.find((q) => q.action === 'type')!
+    for (const t of [typing.t0, typing.t1]) {
+      const send = onScreen('send', t)
+      expect(num(evaluate(c, t), 'camera:zoom', 1)).toBeGreaterThan(1.2)
+      expect(send.x + send.w).toBeLessThan(900) // the guide starts at x = 900
+    }
+  })
+})
+
+describe('camera.fit area', () => {
+  it('centres the targets in the given screen rect', async () => {
+    const { camera } = await import('../src/author')
+    const src = production({ size: [400, 200], fonts: INTER, script: camera.fit('a', { pad: 0, maxZoom: 4, area: [0, 0, 200, 200], duration: 0 }),
+      stage: group({}, column({ id: 'a', x: 150, y: 50, width: 100, height: 100 })) })
+    const c = assertValid(compile(src, { baseDir }))
+    const f = evaluate(c, 0), z = num(f, 'camera:zoom', 1)
+    expect(z).toBe(2) // 200 / 100
+    expect((200 - num(f, 'camera:cx', 0)) * z + 200).toBe(100) // target centre lands at the area's centre x
   })
 })

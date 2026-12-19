@@ -184,12 +184,25 @@ export function BarChart(o: { id: string; title: string; values: number[]; heigh
   })
 }
 
-/** A sidebar of navigation items; the first is selected. */
+/** A sidebar of navigation items; the first is selected. States `at0..atN` move the selection. Parts: `i0..iN`. */
 export function SideNav(o: { id: string; items: string[]; width?: number; hidden?: boolean }) {
-  return ref({
-    ...column({ id: o.id, kind: 'rect', width: o.width ?? 150, pad: 10, gap: 4, radius: 14, fill: theme.well, hidden: o.hidden },
+  const at = (k: number) => Object.fromEntries(o.items.flatMap((_, i) => [[`i${i}`, { fill: i === k ? theme.accentSoft : theme.well }], [`i${i}.label`, { fill: i === k ? theme.accent : theme.body }]]))
+  const r = ref({
+    ...column({ id: o.id, kind: 'rect', width: o.width ?? 150, pad: 10, gap: 4, radius: 14, fill: theme.well, hidden: o.hidden,
+      states: Object.fromEntries(o.items.map((_, k) => [`at${k}`, at(k)])) },
       ...o.items.map((label, i) => row({ id: `i${i}`, kind: 'rect', width: 'fill', pad: [8, 10, 8, 10], radius: 8, fill: i === 0 ? theme.accentSoft : theme.well },
-        text({ id: 'label', text: label, font: { size: 13, weight: i === 0 ? 600 : 500 }, fill: i === 0 ? theme.accent : theme.body })))),
+        text({ id: 'label', text: label, font: { size: 13, weight: 600 }, fill: i === 0 ? theme.accent : theme.body })))),
+    id: o.id,
+  })
+  return { ...r, item: (i: number) => r.part(`i${i}`) }
+}
+
+/** A button. Parts: `label`. Variants: primary (filled accent) or secondary (outlined). */
+export function Button(o: { id: string; label: string; variant?: 'primary' | 'secondary'; hidden?: boolean }) {
+  const primary = (o.variant ?? 'primary') === 'primary'
+  return ref({
+    ...column({ id: o.id, kind: 'rect', pad: [10, 16, 10, 16], radius: 10, hidden: o.hidden, fill: primary ? theme.accent : theme.surface, stroke: primary ? undefined : theme.line, strokeWidth: 1 },
+      text({ id: 'label', text: o.label, font: { size: 14, weight: 600 }, fill: primary ? theme.onAccent : theme.body })),
     id: o.id,
   })
 }

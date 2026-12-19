@@ -36,6 +36,12 @@ export const type = (t: Targetish, text: string, o: { interval?: number } = {}):
 export const state = (t: Targetish, name: string, o: { duration?: number } = {}): Cue => ({ action: 'state', target: tid(t), state: name, ...o })
 export const morph = (from: Targetish, to: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'morph', target: tid(from), to: tid(to), ...o })
 export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
+/** Draw attention to a target with a ring (its stroke), or take the ring away (`on: false` removes the stroke:
+ *  for targets that have no stroke of their own). */
+export const highlight = (t: Targetish, o: { on?: boolean; color?: string; width?: number; duration?: number } = {}): Cue =>
+  o.on === false
+    ? parallel(set(t, 'strokeWidth', 0, { duration: o.duration ?? 250 }), { seq: [wait(o.duration ?? 250), set(t, 'stroke', 'none')] })
+    : parallel(set(t, 'stroke', o.color ?? '{{accent}}'), set(t, 'strokeWidth', o.width ?? 3, { duration: o.duration ?? 250 }))
 export const cursor = {
   move: (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
   click: (t: Targetish): Cue => ({ action: 'click', target: tid(t) }),
@@ -44,7 +50,7 @@ export const cursor = {
   show: (o: { duration?: number } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
 }
 export const camera = {
-  fit: (t: Targetish | Targetish[], o: { pad?: number; maxZoom?: number; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o }),
+  fit: (t: Targetish | Targetish[], o: { pad?: number; maxZoom?: number; area?: [number, number, number, number]; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o }),
   reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
 }
 

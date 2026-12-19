@@ -85,14 +85,17 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const cameraFit = new Set<Segment>() // camera fits may be taken over by the camera following their targets' layout
   const tracking = new Set<Segment>() // …and that tracking may be taken over by the next camera cue
   // camera.fit keeps framing its targets (the union of their boxes) until the next camera cue
-  type Follow = { nodes: Resolved[]; pad: number; maxZoom: number }
+  type Follow = { nodes: Resolved[]; pad: number; maxZoom: number; area?: [number, number, number, number] }
   let follow: Follow | undefined
   const framing = (f: Follow, geomOf: (n: Resolved) => { box: Box; hidden?: boolean }) => {
     const gs = f.nodes.map(geomOf), shown = gs.filter((g) => !g.hidden)
     const bs = (shown.length ? shown : gs).map((g) => g.box) // a target that has gone (hidden, morphed away) stops counting
     const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y))
     const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h))
-    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, zoom: Math.min(f.maxZoom, W / (x1 - x0 + f.pad * 2), H / (y1 - y0 + f.pad * 2)) }
+    // frame into `area` (a screen rect, default the whole frame): fit its size, put the targets at its centre
+    const [ax, ay, aw, ah] = f.area ?? [0, 0, W, H]
+    const zoom = Math.min(f.maxZoom, aw / (x1 - x0 + f.pad * 2), ah / (y1 - y0 + f.pad * 2))
+    return { cx: (x0 + x1) / 2 - (ax + aw / 2 - W / 2) / zoom, cy: (y0 + y1) / 2 - (ay + ah / 2 - H / 2) / zoom, zoom }
   }
   const retargetable = <A extends unknown[], R>(f: (...a: A) => R) => (...a: A): R => { const was = retargeting; retargeting = true; try { return f(...a) } finally { retargeting = was } }
 
@@ -430,7 +433,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           const targets = ids.map((x) => target(x, path))
           if (!targets.length || targets.some((x) => !x)) return t
           for (const node of targets) center(node!, t + d, path) // hidden-target check
-          follow = { nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? 2 }
+          follow = { nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? 2, area: cue.area }
           view = framing(follow, (n) => geom(n, t + d)) // frame where the targets will be when the move lands
         }
         for (const [prop, to] of Object.entries(view)) cameraFit.add(write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id))

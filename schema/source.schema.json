@@ -309,6 +309,14 @@
               "const": "camera",
               "type": "string"
             },
+            "area": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            },
             "duration": {
               "$ref": "#/definitions/Ms"
             },

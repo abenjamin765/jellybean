@@ -37,7 +37,8 @@ export function renderSVG(c: Compiled, f: Frame): string {
     if (s !== 1) tf += ` translate(${n3(x + w / 2)} ${n3(y + h / 2)}) scale(${n3(s)}) translate(${n3(-x - w / 2)} ${n3(-y - h / 2)})`
     const fill = (v[`${n.id}:fill`] as string | undefined) ?? n.fill
     const stroke = (v[`${n.id}:stroke`] as string | undefined) ?? n.stroke
-    const paint = (dflt: string) => `fill="${at(fill ?? dflt)}"${stroke && stroke !== 'none' ? ` stroke="${at(stroke)}" stroke-width="${at(n.strokeWidth ?? 1)}"` : ''}`
+    const sw = num(`${n.id}:strokeWidth`, n.strokeWidth ?? 1)
+    const paint = (dflt: string) => `fill="${at(fill ?? dflt)}"${stroke && stroke !== 'none' ? ` stroke="${at(stroke)}" stroke-width="${n3(sw)}"` : ''}`
     let body = ''
     if (n.type === 'rect') {
       let filter = ''
@@ -50,7 +51,7 @@ export function renderSVG(c: Compiled, f: Frame): string {
         filter = ` filter="url(#sh-${at(n.id)})"`
       }
       // strokes are drawn inside the box, like CSS borders
-      const i = stroke && stroke !== 'none' ? (n.strokeWidth ?? 1) / 2 : 0
+      const i = stroke && stroke !== 'none' ? sw / 2 : 0
       body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" rx="${n3(radius)}" ${paint('none')}${filter}/>`
     } else if (n.type === 'text' && n.graphemes) {
       const chars = num(`${n.id}:chars`, n.graphemes.length)

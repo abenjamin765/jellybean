@@ -1,0 +1,31 @@
+{
+  "name": "ui-motion",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "UI storytelling: props, stages, actors, cameras and semantic scripts compiled to a deterministic timeline.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "experiments": "node experiments/run.mjs",
+    "export": "tsx src/cli.ts",
+    "dev": "vite --open /player.html"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/fontkit": "^2.0.9",
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "fontkit": "^3.1.1",
+    "lucide-react": "0.468.0",
+    "playwright": "1.64.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

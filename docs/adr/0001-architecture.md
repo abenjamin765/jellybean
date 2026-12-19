@@ -1,0 +1,85 @@
+# ADR 0001 — Architecture: compiled timeline, native SVG scene, resvg export
+
+Status: accepted for Phase 1 (reversible) · 2026-12-19
+
+## Context
+
+The brief asks for a renderer-independent, serializable prop + timeline model with random-access
+evaluation (`evaluate(compiled, ms)`), a web player, and deterministic frame export. Stageshow is the
+named reference. Before committing we needed evidence on: text fidelity, clipping/shadows/rounded
+geometry, measurability of named elements, seek determinism, offline rendering throughput and encoding.
+
+## Prior art (what to adopt / avoid)
+
+| System | How it works | Adopt | Avoid |
+|---|---|---|---|
+| **Stageshow** (read source: `benjitaylor/skills/stageshow/kit`, MIT) | React DOM + CSS transitions; imperative `async script(a: Act)` mutates scene state (`a.set`, `a.click('name')`, `a.type`); targets are `data-target` elements measured with `getBoundingClientRect`; camera is a CSS transform transition; determinism via a virtual clock that monkey-patches `setTimeout`/rAF/`Date` and freezes WAAPI/CSS animations, stepped by a recorder. | Named targets instead of coordinates; semantic verbs (click/type/move/stagger); named easing curves taken from film practice (`house`, `settle`, `trip`); cursor arcs timed by distance; poster for reduced motion; "authored illustration, not automation" framing. | Time living in three places (script awaits, CSS durations, component defaults) — script time ≠ visible time; no seek (frame N requires stepping 0..N−1); a browser is required to render or measure anything; patching globals breaks tooling (we hit it: Playwright's `waitForFunction` hangs under the virtual clock). |
+| **Remotion** | React components as a pure function of `frame`; renders by screenshotting Chromium per frame, encodes with FFmpeg. | `f(frame) → picture` purity; parallel frame rendering; explicit fps/duration. | Browser-in-the-loop export (heavy, ~100–300 ms/frame); no semantic layer — authors still compute motion per frame. |
+| **Motion Canvas** | Generator-based imperative scenes over a Canvas2D scene graph; seeking is done by re-running generators from 0 with caching. | Typed scene graph with signals; `yield* all()/sequence()` composition vocabulary; editor with scrubbing. | Seek = replay (cost grows with t); Canvas means no inspectable DOM/vector output. |
+| **Theatre.js** | Keyframed property tracks per object, JSON state, studio UI for scrubbing. | Tracks keyed by (object, prop), JSON serialization, random-access sampling. | Keyframes as the authoring surface (too low-level for agents). |
+| **GSAP** | Imperative tweens on a timeline; `timeline.seek()` is random access but needs live targets. | `sequence/parallel/stagger` vocabulary, position parameter, label semantics. | Mutating live DOM; not serializable; license terms. |
+| **Lottie** | After Effects export → JSON layers + keyframes, played by a runtime (SVG/Canvas). | Data-only portable package played by a small runtime — exactly our R06 shape. | Authoring only through AE; no semantics, no layout, no measured targets. |
+| **Rive** | State machines + binary runtime format, own renderer. | Prop states/actions as first-class; runtime-independent file. | Proprietary editor-first authoring; interactivity before determinism. |
+| **R3F** | Declarative React reconciler for three.js with a render loop. | Declarative tree as a pure description. | Frame-loop mutation (`useFrame`) — non-deterministic by default. |
+
+Conclusion: the gap the brief describes is real. Nobody combines **semantic, target-addressed authoring**
+(Stageshow) with **a compiled, random-access, data-only timeline** (Lottie/Theatre) and **browser-free export**.
+
+## Experiments (`pnpm experiments` → `experiments/out/results.json`)
+
+One test scene (rounded card, drop shadow, gradient, clip-path, three Inter text runs incl. ligatures,
+em dash, curly quotes and diacritics, a cursor path, a camera scale) rendered four ways at 960×540:
+
+| Measure | Result |
+|---|---|
+| resvg (offline, Rust via `@resvg/resvg-js`, bundled Inter TTF, system fonts off) vs Chromium SVG — SSIM | **0.9959** |
+| Chromium Canvas2D (hand-drawn equivalent) vs Chromium SVG — SSIM | 0.9923 |
+| Chromium HTML/CSS DOM vs Chromium SVG — SSIM | 0.9772 (box-shadow ≠ feDropShadow, line-box placement) |
+| Text width: fontkit (pure JS, no browser) vs Chromium `getComputedTextLength` | Δ ≤ **0.01 px** on all three runs |
+| Render same frame twice — resvg / Chromium SVG | identical SHA-256 / identical SHA-256 |
+| Frame 37 rendered directly vs after rendering frames 0–36 (resvg) | identical hash |
+| resvg throughput (incl. PNG encode) | 118 ms/frame @960×540, 273 ms/frame @1080p (shadow filter dominates) |
+| Chromium screenshot throughput | 320 ms/frame @960×540 (setContent + screenshot) |
+| 60 frames → ffmpeg H.264 yuv420p | 0.5 s encode, ffprobe confirms 60 frames h264/yuv420p; GIF via palettegen OK |
+| Animated WebP via local ffmpeg | **not available** (`libwebp_anim` missing in Homebrew build) — R10 needs another encoder (e.g. `img2webp`/sharp) |
+
+Visual check: `experiments/out/grid.png` (A resvg · B Chromium SVG / C Canvas · D DOM). Difference map:
+`experiments/out/diff-resvg-vs-chromium.png` — residuals are antialiasing on glyph edges and blur tails.
+
+## Decision
+
+1. **Compile, then evaluate.** Authoring produces a JSON *source* (scene tree + semantic cue tree).
+   `compile(source)` resolves layout and text metrics, resolves named targets to bounds, expands every
+   semantic action into explicit **property tracks** (segments with t0/t1/from/to/ease), detects
+   conflicting writes, and emits a JSON *compiled production*. `evaluate(compiled, ms)` is a pure,
+   O(tracks·log segments) lookup — no replay, no globals, no DOM.
+2. **Layout and text metrics are ours, done at compile time** with fontkit against bundled font files.
+   The compiled production carries resolved boxes, baselines and per-grapheme prefix advances, so the
+   player needs no font-metric code and measurement can never disagree between preview and export.
+3. **Native SVG is the render target.** `renderSVG(compiled, frameState)` is a pure string function used
+   by both the browser player and the exporter. SVG beat DOM on parity (shadow/filters match resvg) and
+   beat Canvas on inspectability (named `id`s, vector output, static-SVG export for free).
+4. **Export renders offline with resvg** and pipes raw RGBA to FFmpeg. No browser in the export path.
+   Chromium stays in tests only (player parity, visual regression).
+5. **Camera is a pure transform** (cx, cy, zoom) evaluated like any track; the cursor actor lives in
+   world space for targeting and is drawn in screen space (projected through the camera) at constant size.
+6. **Determinism rules:** time is integer ms on the timeline; randomness only via a seeded PRNG at
+   compile time; numbers are rounded to 3 decimals when serialized into SVG.
+
+## Departures from the brief
+
+- **One package, modules per layer** (`src/{layout,timeline,compile,render-svg,player,export,cli}.ts`)
+  instead of seven pnpm workspace packages. The layer boundaries are kept (compile/evaluate/render have
+  no DOM imports; enforced by a test), so splitting later is mechanical.
+- **JSON Schema + Ajv deferred** to the Distribution milestone; Phase 1 validates structurally in the
+  compiler and reports machine-readable diagnostics.
+- **Layout per prop state** (states that resize/relayout, needed for H03) is deferred; in Phase 1 states
+  change paint properties only.
+
+## Risks
+
+- resvg throughput (~270 ms/frame at 1080p with blur) → worker-thread parallel rendering is the planned
+  fix; measured before adding.
+- Browser and resvg text differ by antialiasing only *for the bundled fonts*; scripts that need system
+  fallback fonts (CJK, emoji) are untested.
+- Hand-rolled layout must stay small (stack + absolute). If requirements grow, evaluate Yoga.

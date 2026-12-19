@@ -1,0 +1,7 @@
+node_modules
+out
+*.log
+.DS_Store
+experiments/out/frames
+experiments/out/*.mp4
+experiments/out/*.gif

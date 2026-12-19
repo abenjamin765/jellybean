@@ -1,0 +1,10 @@
+@font-face{font-family:Inter;font-weight:400;src:url(../../assets/fonts/Inter-Regular.ttf)}
+@font-face{font-family:Inter;font-weight:700;src:url(../../assets/fonts/Inter-Bold.ttf)}
+.sd-scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding-top: 110px; gap: 40px; font-family: Inter, system-ui, sans-serif; }
+.sd-headline { margin: 0; font-size: 56px; font-weight: 700; letter-spacing: -0.02em; opacity: 0; transform: translateY(16px); transition: opacity 600ms, transform 600ms cubic-bezier(.2,.8,.2,1); }
+.sd-headline[data-show] { opacity: 1; transform: none; }
+.sd-panel { width: 640px; padding: 20px; border-radius: 20px; background: #fff; box-shadow: 0 12px 40px rgba(11,16,32,.14); opacity: 0; transform: translateY(24px) scale(.98); transition: opacity 600ms 120ms, transform 700ms 120ms cubic-bezier(.2,.8,.2,1); }
+.sd-panel[data-show] { opacity: 1; transform: none; }
+.sd-results { margin-top: 12px; }
+.sd-row { padding: 14px 16px; border-radius: 12px; font-size: 17px; color: #1b1d29; transition: background 200ms; }
+.sd-row[data-picked] { background: #ece9ff; }

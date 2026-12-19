@@ -2,7 +2,7 @@
 // absolute x/y, plus wrapped text (src/lines.ts). Not CSS. ponytail: no flex-wrap/flex-grow ratios; evaluate Yoga if props need them.
 import { graphemes, type Measurer } from './text'
 import { breakLines, visibleEnd } from './lines'
-import type { Box, Diagnostic, Node, Pad, Resolved } from './model'
+import type { Box, Diagnostic, Node, Pad, Resolved, Source } from './model'
 
 /** Same rule as font files (schema pattern on Node.src). */
 export const IMAGE_SRC = /^(?![/\\])(?![a-zA-Z][\w+.-]*:)(?!.*\.\.)[\w./ -]+\.(png|jpe?g)$/
@@ -34,6 +34,24 @@ export function applyStates(root: Node, active: Map<string, string>, text: Map<s
     return out
   }
   return walk({ ...root, id: 'stage' }, '', '', 0)
+}
+
+/** A source with one of its layout variants applied: new size, node changes by address (merged like states). */
+export function applyLayout(src: Source, name: string, diagnostics: Diagnostic[]): Source {
+  const v = src.layouts?.[name]
+  if (!v) { diagnostics.push({ level: 'error', code: 'unknown-layout', message: `no layout "${name}" (has: ${Object.keys(src.layouts ?? {}).join(', ') || 'none'})` }); return src }
+  const todo = new Map(Object.entries(v.nodes ?? {}))
+  const walk = (n: Node, prefix: string, parentId: string, index: number): Node => {
+    const { id, kidPrefix } = ids(n, prefix, parentId, index)
+    const o = todo.get(id)
+    todo.delete(id)
+    const out: Node = o ? { ...n, ...o, layout: o.layout ? { ...n.layout!, ...o.layout } : n.layout, font: o.font ? { ...(n.font ?? { size: 16 }), ...o.font } : n.font } as Node : { ...n }
+    if (n.children) out.children = n.children.map((c, i) => walk(c, kidPrefix, id, i))
+    return out
+  }
+  const stage = walk({ ...src.stage, id: 'stage' }, '', '', 0)
+  for (const k of todo.keys()) diagnostics.push({ level: 'error', code: 'layout-target', message: `layout "${name}": no node "${k}"`, path: `layouts.${name}.nodes.${k}` })
+  return { ...src, size: v.size, stage: { ...stage, id: src.stage.id } }
 }
 
 export function layout(root: Node, size: [number, number], m: Measurer, diagnostics: Diagnostic[]): Resolved {

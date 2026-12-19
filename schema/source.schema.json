@@ -316,12 +316,19 @@
               "type": "string"
             },
             "area": {
-              "items": {
-                "type": "number"
-              },
-              "maxItems": 4,
-              "minItems": 4,
-              "type": "array"
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Target"
+                }
+              ]
             },
             "duration": {
               "$ref": "#/definitions/Ms"
@@ -485,6 +492,31 @@
         "family",
         "weight",
         "src"
+      ],
+      "type": "object"
+    },
+    "LayoutVariant": {
+      "additionalProperties": false,
+      "description": "An alternate layout of the same film for another frame size (portrait, square, a tighter end frame…). Same script.",
+      "properties": {
+        "nodes": {
+          "additionalProperties": {
+            "$ref": "#/definitions/NodeOverride"
+          },
+          "description": "Changes by node address (as cue targets name them, e.g. \"app.side\").",
+          "type": "object"
+        },
+        "size": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "size"
       ],
       "type": "object"
     },
@@ -692,6 +724,115 @@
       ],
       "type": "object"
     },
+    "NodeOverride": {
+      "additionalProperties": false,
+      "description": "A node change for one layout variant: anything a state can change, plus text size, copy and wrapping.",
+      "properties": {
+        "fill": {
+          "$ref": "#/definitions/Color"
+        },
+        "font": {
+          "additionalProperties": false,
+          "properties": {
+            "lineHeight": {
+              "type": "number"
+            },
+            "size": {
+              "type": "number"
+            },
+            "weight": {
+              "type": "number"
+            }
+          },
+          "type": "object"
+        },
+        "height": {
+          "type": "number"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "layout": {
+          "additionalProperties": false,
+          "properties": {
+            "align": {
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
+            },
+            "dir": {
+              "enum": [
+                "row",
+                "column"
+              ],
+              "type": "string"
+            },
+            "gap": {
+              "type": "number"
+            },
+            "justify": {
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
+            },
+            "pad": {
+              "$ref": "#/definitions/Pad"
+            }
+          },
+          "type": "object"
+        },
+        "maxLines": {
+          "type": "number"
+        },
+        "maxWidth": {
+          "type": "number"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "stroke": {
+          "$ref": "#/definitions/Color"
+        },
+        "text": {
+          "type": "string"
+        },
+        "textAlign": {
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ],
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "const": "fill",
+              "type": "string"
+            }
+          ]
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "Pad": {
       "anyOf": [
         {
@@ -875,11 +1016,17 @@
         "fps": {
           "type": "number"
         },
+        "layouts": {
+          "additionalProperties": {
+            "$ref": "#/definitions/LayoutVariant"
+          },
+          "description": "Alternate layouts by name (compile with `layout: 'portrait'`, CLI `--layout portrait`).",
+          "type": "object"
+        },
         "params": {
           "additionalProperties": {
             "$ref": "#/definitions/Param"
           },
-          "description": "Exposed parameters: each `{{name}}` in the source is bound from these (or values passed to compile).",
           "type": "object"
         },
         "poster": {

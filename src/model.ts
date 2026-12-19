@@ -98,6 +98,19 @@ export interface Prosody {
   punctuation?: Ms
 }
 
+/** A node change for one layout variant: anything a state can change, plus text size, copy and wrapping. */
+export interface NodeOverride extends Omit<StateOverride, 'font'> {
+  font?: { size?: number; weight?: number; lineHeight?: number }
+  text?: string
+  maxWidth?: number; maxLines?: number; textAlign?: 'start' | 'center' | 'end'
+}
+/** An alternate layout of the same film for another frame size (portrait, square, a tighter end frame…). Same script. */
+export interface LayoutVariant {
+  size: [number, number]
+  /** Changes by node address (as cue targets name them, e.g. "app.side"). */
+  nodes?: Record<string, NodeOverride>
+}
+
 export interface StateOverride {
   fill?: Color; stroke?: Color; opacity?: number; radius?: number
   width?: number | 'fill'; height?: number; x?: number; y?: number; hidden?: boolean
@@ -148,7 +161,7 @@ export type Cue =
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
   /** Show or hide the cursor actor (fades over `duration`, default 250 ms). */
   | { action: 'cursor'; visible: boolean; duration?: Ms }
-  | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel). Default: the whole frame. */ area?: [number, number, number, number]; reset?: true; duration?: Ms; ease?: Ease }
+  | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; duration?: Ms; ease?: Ease }
 
 export interface Source {
   version: 1
@@ -164,6 +177,8 @@ export interface Source {
   tail?: Ms
   poster?: Ms
   /** Exposed parameters: each `{{name}}` in the source is bound from these (or values passed to compile). */
+  /** Alternate layouts by name (compile with `layout: 'portrait'`, CLI `--layout portrait`). */
+  layouts?: Record<string, LayoutVariant>
   params?: Record<string, Param>
   /** Direction preset name or object (compile options override it). */
   direction?: Direction | string
@@ -179,6 +194,8 @@ export interface Compiled {
   duration: Ms
   background: Color
   fonts: Font[]
+  /** The layout variant this was compiled with, if any. */
+  layout?: string
   /** Every image `src` in the scene (for publishing and preloading). */
   images?: string[]
   poster: Ms

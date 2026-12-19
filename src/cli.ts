@@ -1,5 +1,5 @@
 // ui-motion CLI.
-//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]
+//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--layout name] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]
 // Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png|.svg, video.mp4|.webp|.gif.
 // --width re-renders PNG/MP4/WebP/GIF frames at that width (same aspect); --fps defaults to the production's (GIF: 25).
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
@@ -19,10 +19,10 @@ const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : (args[i + 1] ?? '') }
 const input = args[0]
 if (!input || input.startsWith('--')) {
-  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]')
+  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--layout name] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]')
   process.exit(2)
 }
-const KNOWN = ['out', 'png', 'svg', 'params', 'direction', 'inspect', 'fps', 'workers', 'width', 'title', 'sheet'], SWITCHES = ['mp4', 'webp', 'gif', 'publish']
+const KNOWN = ['out', 'png', 'svg', 'params', 'direction', 'layout', 'inspect', 'fps', 'workers', 'width', 'title', 'sheet'], SWITCHES = ['mp4', 'webp', 'gif', 'publish']
 for (let i = 1; i < args.length; i++) {
   const name = args[i].slice(2)
   if (!args[i].startsWith('--') || !(KNOWN.includes(name) || SWITCHES.includes(name))) { console.error(`unknown argument "${args[i]}"`); process.exit(2) }
@@ -42,7 +42,7 @@ if (input.endsWith('.json')) {
   if (bad.length) { console.log(JSON.stringify({ diagnostics: bad }, null, 2)); process.exit(1) }
 }
 const params = flag('params') ? JSON.parse(flag('params')!.startsWith('{') ? flag('params')! : readFileSync(flag('params')!, 'utf8')) : undefined
-const c: Compiled = 'tracks' in src ? src : compile(src, { baseDir, params, direction: flag('direction') })
+const c: Compiled = 'tracks' in src ? src : compile(src, { baseDir, params, direction: flag('direction'), layout: flag('layout') })
 if (!('tracks' in src)) writeFileSync(`${out}/source.json`, JSON.stringify(src)) // the portable, data-only form
 const report: Record<string, unknown> = { duration: c.duration, cues: c.cues.length, tracks: Object.keys(c.tracks).length, diagnostics: c.diagnostics }
 if (c.diagnostics.some((d) => d.level === 'error')) {

@@ -1,6 +1,6 @@
 // Source → Compiled. Resolves layout and named targets, then expands every semantic cue into
 // explicit property-track segments. After this step there is no "click" or "type", only numbers.
-import { applyStates, IMAGE_SRC, index, layout } from './layout'
+import { applyLayout, applyStates, IMAGE_SRC, index, layout } from './layout'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createMeasurer, graphemes, type Measurer } from './text'
@@ -36,13 +36,15 @@ export interface CompileOptions {
   params?: ParamValues
   /** A direction preset name or object; overrides `source.direction`. */
   direction?: Direction | string
+  /** One of the source's `layouts`. */
+  layout?: string
 }
 
 export function compile(source: Source, opts: CompileOptions): Compiled {
   const bound = bind(source, opts.params)
   const diagnostics: Diagnostic[] = bound.diagnostics
   const dir = resolveDirection(opts.direction ?? source.direction)
-  const src = bound.source
+  const src = opts.layout ? applyLayout(bound.source, opts.layout, diagnostics) : bound.source
   const script = dir ? direct(src.script, dir) : src.script
   const motion: Ease = dir?.ease ?? 'house'
   const prosody = { ...DEFAULT_PROSODY, ...dir?.prosody }
@@ -489,7 +491,10 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           const targets = ids.map((x) => target(x, path))
           if (!targets.length || targets.some((x) => !x)) return t
           fits.push({ nodes: targets as Resolved[], t, d, path }) // hidden-target check once every reveal is compiled
-          follow = { nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? 2, area: cue.area }
+          const areaNode = typeof cue.area === 'string' ? target(cue.area, path) : undefined
+          if (typeof cue.area === 'string' && !areaNode) return t
+          const ab = areaNode && geom(areaNode, t).box
+          follow = { nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? 2, area: ab ? [ab.x, ab.y, ab.w, ab.h] : cue.area as Follow['area'] }
           view = framing(follow, (n) => geom(n, t + d)) // frame where the targets will be when the move lands
         }
         for (const [prop, to] of Object.entries(view)) cameraFit.add(write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id))
@@ -537,7 +542,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const images = [...new Set([...nodes.values()].flatMap((n) => (n.type === 'image' && n.src && IMAGE_SRC.test(n.src) ? [n.src] : [])))]
   for (const im of images) if (!existsSync(resolve(opts.baseDir, im))) diagnostics.push({ level: 'warning', code: 'missing-image', message: `image "${im}" not found in ${opts.baseDir}`, path: im })
   return {
-    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(dir && { direction: dir }),
+    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(opts.layout && { layout: opts.layout }), ...(dir && { direction: dir }),
     poster: src.poster ?? Math.round(end), scene, cursor: { start }, tracks, cues, diagnostics,
   }
 }

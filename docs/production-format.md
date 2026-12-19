@@ -20,6 +20,7 @@ Both schemas are generated from `src/model.ts` (`pnpm schema`). The CLI validate
             { "family": "Brand Serif", "weight": 400, "style": "italic", "src": "assets/brand/Serif-Italic.ttf" }],  // any declared family; matched like CSS
   "params": { "headline": { "type": "string", "default": "Find anything." }, "canvas": { "type": "color", "default": "#eceef4" } },
   "direction": "commercial",                   // or { "name": "x", "tempo": 1.1, "hold": 250, "prosody": { "rest": 300, "punctuation": 250 }, … }
+  "layouts": { "portrait": { "size": [1080, 1920], "nodes": { "guide": { "x": 90, "y": 1180 }, "guide.card.title": { "font": { "size": 30 } } } } },  // compile with layout: "portrait"
   "tail": 900,                                 // ms after the last cue
   "poster": 4200,                              // optional poster time (default: chosen by the compiler)
   "stage": { "type": "group", "children": [ … ] },

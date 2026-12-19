@@ -108,7 +108,7 @@ The library is young, and a fourth genre (say, a mobile onboarding flow or a dat
 - images are PNG/JPEG only (no WebP in resvg) and need an explicit size
 - no z-order beyond tree order
 - the cursor aims at a target's resting box, not where it is mid-animation
-- layouts are not responsive to a new aspect ratio (portrait reports `overflow`)
+- other aspect ratios need a declared layout variant (`layouts`); nothing reflows automatically
 - shadows dominate rasterization cost
 - the player redraws the whole SVG each frame (fine at current scene sizes)
 - MP4s are not yet checked in PowerPoint, Keynote or Google Slides

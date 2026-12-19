@@ -63,6 +63,15 @@ const press = (t: string) => sequence(highlight(t), cursor.click(t), highlight(t
 
 export default production({
   size: [W, H], fps: 60, fonts: INTER, tail: 1000, direction: 'tutorial', background: theme.canvas,
+  // Portrait (Stories, Reels): the app on top, the guide underneath; same script, the camera re-aims by itself
+  layouts: {
+    portrait: { size: [1080, 1920], nodes: {
+      world: { width: 1080, height: 1180 }, 'world.app': { width: 960, height: 760 },
+      guide: { x: 90, y: 1180, width: 900, height: 700, layout: { justify: 'start' } },
+      'guide.card.title': { font: { size: 30 } }, 'guide.card.sub': { font: { size: 18 } },
+      ...Object.fromEntries(STEPS.map((_, i) => [`guide.card.s${i}.label`, { font: { size: 22 } }])),
+    } },
+  },
   stage: group({}, column({ id: 'world', x: 0, y: 0, width: 900, height: H, align: 'center', justify: 'center' }, app), guide),
   script: sequence(
     parallel(reveal(app, { from: 'fade' }), reveal('guide.card', { from: 'fade' })),
@@ -70,7 +79,7 @@ export default production({
     lesson(0, press(nav.item(2)), parallel(state(nav, 'at2'), state('main', 'team'))),
     lesson(1, press(invite.id), state('main', 'inviting')),
     lesson(2,
-      camera.fit('form', { maxZoom: 1.45, pad: 30, area: [0, 0, 900, H], duration: 900 }), // frame left of the guide
+      camera.fit('form', { maxZoom: 1.45, pad: 30, area: 'world', duration: 900 }), // frame inside the app's half, clear of the guide
       cursor.click('form.field'), state('form.field', 'focused', { duration: 150 }),
       type('form.field.input.query', 'sam@northwind.co', { interval: 70 }),
       cursor.click('editor'), state('editor', 'picked', { duration: 200 })),

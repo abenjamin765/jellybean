@@ -88,10 +88,26 @@ score: [
 
 Amounts come from the direction's `prosody` (`{ hold, rest, rush, stress, punctuation }`; defaults 420 ms, 300 ms, 0.5, 1.6, 0; `commercial` and `tutorial` set their own). `punctuation: 250` adds a pause after sentence-ending words (half after commas) to every scored-or-not word reveal and typed run. Without a score and with `punctuation` 0, nothing changes. See `examples/score.ts`.
 
+## Layout variants
+
+One film for several frame sizes. `layouts` names alternates; each has a `size` and node changes by address (anything a state can change, plus `font` size/weight/lineHeight, `text`, `maxWidth`, `maxLines`, `textAlign`). The script is unchanged: targets, `camera.fit` and the cursor re-aim at the new layout. Select one with `compile(src, { layout: 'portrait' })` or `--layout portrait`.
+
+```ts
+layouts: {
+  portrait: { size: [1080, 1920], nodes: {
+    world: { width: 1080, height: 1180 }, 'world.app': { width: 960, height: 760 },
+    guide: { x: 90, y: 1180, width: 900, height: 700 },
+    'guide.card.title': { font: { size: 30 } },
+  } },
+}
+```
+
+`camera.fit(t, { area: 'world' })` frames into a node's box instead of a fixed rect, so it follows the layout. A tighter end frame at the same size is a state on a container (layout, gap, hidden parts) plus `camera.fit`; states can't change font size. Unknown layouts (`unknown-layout`) and addresses (`layout-target`) are errors. See `examples/ref-walkthrough.ts`.
+
 ## production(opts)
 
 ```ts
-production({ size, fps?, background?, seed?, fonts, stage, script, tail?, poster?, params?, direction?, theme? })
+production({ size, layouts?, fps?, background?, seed?, fonts, stage, script, tail?, poster?, params?, direction?, theme? })
 ```
 
 - **`theme`** is a partial override of `THEME` (src/theme.ts). Every token is also exposed as a colour param.

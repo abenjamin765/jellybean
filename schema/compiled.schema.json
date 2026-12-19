@@ -89,6 +89,10 @@
           },
           "type": "array"
         },
+        "layout": {
+          "description": "The layout variant this was compiled with, if any.",
+          "type": "string"
+        },
         "poster": {
           "$ref": "#/definitions/Ms"
         },

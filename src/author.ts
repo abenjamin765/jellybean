@@ -52,12 +52,12 @@ export const cursor = {
   show: (o: { duration?: number } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
 }
 export const camera = {
-  fit: (t: Targetish | Targetish[], o: { pad?: number; maxZoom?: number; area?: [number, number, number, number]; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o }),
+  fit: (t: Targetish | Targetish[], o: { pad?: number; maxZoom?: number; area?: [number, number, number, number] | Targetish; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o, area: o.area === undefined || Array.isArray(o.area) ? o.area as [number, number, number, number] | undefined : tid(o.area) }),
   reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
 }
 
 /** A production. Theme tokens (`theme.*` in props) are declared as color parameters with the default theme. */
-export function production(o: { size: [number, number]; fps?: number; background?: string; seed?: number; fonts: Font[]; stage: Node; script: Cue; tail?: number; poster?: number; params?: Source['params']; direction?: Source['direction']; theme?: Partial<Theme> }): Source {
+export function production(o: { size: [number, number]; fps?: number; background?: string; seed?: number; fonts: Font[]; stage: Node; script: Cue; tail?: number; poster?: number; params?: Source['params']; direction?: Source['direction']; layouts?: Source['layouts']; theme?: Partial<Theme> }): Source {
   const { theme: t, params, ...rest } = o
   const themeParams = Object.fromEntries(Object.entries({ ...THEME, ...t }).map(([k, v]) => [k, { type: 'color' as const, default: v }]))
   return { version: 1, fps: 60, background: '#ffffff', seed: 1, ...rest, params: { ...themeParams, ...params } }

@@ -219,7 +219,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 | Replaced collection contents | Yes, within limits | Rows and container re-lay-out; cues on rows that still exist resolve; a cue on a row that no longer exists → `missing-target` error |
 | Theme change | Yes | Paint only: identical boxes, cue list and timing |
 | Output size, same aspect | Yes | `--width` re-renders the vector frames (PNG, MP4, WebP, GIF); verified 320×180 → 640×360 PNG and MP4 |
-| Output size, new aspect | **No** | Compiles and keeps the choreography, but the stage re-lays-out at native pixel size (no responsive scaling); content that no longer fits → `overflow` (1280×720 production at 720×1280) |
+| Output size, new aspect | Yes, by layout variant | `layouts.portrait` (size + node changes by address), same script; the walkthrough compiles cleanly at 1080×1920 with the same cues and the camera re-aimed (`test/layouts.test.ts`). Without a variant, the stage still re-lays-out at native size and reports `overflow` |
 
 ## Risks / known gaps
 
@@ -233,7 +233,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
   than re-resolving earlier targets.
 - The player does not run the schema (it would add Ajv to the bundle); it relies on renderer escaping. Validate
   packages with the CLI before publishing. No size caps on packages yet.
-- New-aspect output is not responsive: an author must provide a layout per aspect (or a parameterised one).
+- New-aspect output needs a layout variant per aspect (`layouts`); there is no automatic responsive reflow, and text size can't change mid-film.
 - Brand durations differ slightly (cursor travel depends on where things are): 10.63 s vs 10.69 s commercial.
 - Theme tokens cover the prop library; literal content tints (`#cfe3ff` thumbnails) are content, not theme.
 - Images are PNG/JPEG only (resvg can't decode WebP) and need an explicit size. No z-order control beyond tree order.

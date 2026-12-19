@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest'
 import { assertValid, compile } from '../src/compile'
 import { sample } from '../src/timeline'
-import { column, morph, parallel, production, row, sequence, wait } from '../src/author'
+import { column, cursor, morph, parallel, production, row, sequence, wait } from '../src/author'
+import { renderSVG } from '../src/render-svg'
+import type { Cue } from '../src/model'
 import { INTER, ShipRow } from '../src/props'
 import { boxAt } from '../src/render-svg'
 import { index } from '../src/layout'
@@ -36,5 +38,26 @@ describe('overlapping morphs into one container', () => {
       for (let t = 1; t <= c.duration; t++) if (!steps.has(t)) worst = Math.max(worst, Math.abs((sample(tr, t) as number) - (sample(tr, t - 1) as number)))
     }
     expect(worst).toBeLessThan(4)
+  })
+})
+
+describe('cursor visibility', () => {
+  const s = (script: Cue) => production({ size: [400, 200], fonts: INTER, stage: column({ pad: 40 }, ShipRow({ id: 'a', number: '#1', sub: 'one' })), script })
+  it('cursor.hide / cursor.show fade the actor, in evaluate and in rendered frames', () => {
+    const c = assertValid(compile(s(sequence(cursor.hide({ duration: 0 }), cursor.move('a'), cursor.show(), cursor.click('a'), cursor.hide({ duration: 400 }))), { baseDir }))
+    const op = (t: number) => evaluate(c, t).values['cursor:opacity']
+    expect(op(0)).toBe(0)
+    const shown = c.cues.find((q) => q.action === 'cursor' && q.t0 > 0)!
+    expect(op((shown.t0 + shown.t1) / 2)).toBeGreaterThan(0)
+    expect(op((shown.t0 + shown.t1) / 2)).toBeLessThan(1)
+    expect(op(shown.t1)).toBe(1)
+    expect(op(c.duration)).toBe(0)
+    expect(renderSVG(c, evaluate(c, 0))).not.toContain('id="cursor"')
+    expect(renderSVG(c, evaluate(c, shown.t1))).toContain('id="cursor"')
+    expect(c.diagnostics).toEqual([])
+  })
+  it('warns when a hidden cursor clicks', () => {
+    const c = compile(s(sequence(cursor.hide(), cursor.click('a'))), { baseDir })
+    expect(c.diagnostics.map((d) => d.code)).toEqual(['hidden-cursor'])
   })
 })

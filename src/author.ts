@@ -40,6 +40,8 @@ export const cursor = {
   move: (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
   click: (t: Targetish): Cue => ({ action: 'click', target: tid(t) }),
   drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
+  hide: (o: { duration?: number } = {}): Cue => ({ action: 'cursor', visible: false, ...o }),
+  show: (o: { duration?: number } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
 }
 export const camera = {
   fit: (t: Targetish, o: { pad?: number; maxZoom?: number; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: tid(t), ...o }),

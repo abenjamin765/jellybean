@@ -99,6 +99,8 @@ export type Cue =
   /** Press on `target`, carry it to `to` and release; with `carry`, the object morphs into `to` on the way. */
   | { action: 'drag'; target: Target; to: Target; carry?: boolean; duration?: Ms }
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
+  /** Show or hide the cursor actor (fades over `duration`, default 250 ms). */
+  | { action: 'cursor'; visible: boolean; duration?: Ms }
   | { action: 'camera'; fit?: Target; pad?: number; maxZoom?: number; reset?: true; duration?: Ms; ease?: Ease }
 
 export interface Source {

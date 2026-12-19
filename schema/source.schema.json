@@ -286,6 +286,26 @@
           "additionalProperties": false,
           "properties": {
             "action": {
+              "const": "cursor",
+              "type": "string"
+            },
+            "duration": {
+              "$ref": "#/definitions/Ms"
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "action",
+            "visible"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
               "const": "camera",
               "type": "string"
             },

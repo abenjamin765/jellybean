@@ -234,7 +234,9 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     return [g.box.x + g.box.w / 2, g.box.y + g.box.h / 2]
   }
 
-  const move = (to: number[], t: number, id: string, duration?: number) => {
+  let cursorShown = true
+  const move = (to: number[], t: number, id: string, duration?: number, path = '') => {
+    if (path && !cursorShown) diagnostics.push({ level: 'warning', code: 'hidden-cursor', message: `the cursor is hidden at ${Math.round(t)} ms but cue ${id} clicks or drags with it`, path })
     const dist = Math.hypot(to[0] - cursor[0], to[1] - cursor[1])
     if (dist < 1) return t
     const d = duration ?? Math.min(1100, Math.max(450, 350 + dist * 0.6))
@@ -310,7 +312,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
       case 'click': {
         const node = target(cue.target, path)
         if (!node) return t
-        const at = move(center(node, t, path), t, id) + 60
+        const at = move(center(node, t, path), t, id, undefined, path) + 60
         write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         write('cursor', 'press', { t0: at + 90, t1: at + 220, to: 0, ease: 'out' }, id)
         write(node.id, 'scale', { t0: at, t1: at + 90, to: 0.97, ease: 'out' }, id)
@@ -370,7 +372,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         // press on `target`, carry it to `to` (morphing into it when carry is set), release
         const a = target(cue.target, path), b = target(cue.to, path)
         if (!a || !b) return t
-        const at = move(center(a, t, path), t, id) + 60
+        const at = move(center(a, t, path), t, id, undefined, path) + 60
         write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         const d = cue.duration ?? 1100
         const ease = motion
@@ -387,6 +389,12 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         if (!node) return t
         const d = cue.duration ?? 0
         write(node.id, cue.prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
+        return t + d
+      }
+      case 'cursor': {
+        const d = cue.duration ?? 250
+        cursorShown = cue.visible
+        write('cursor', 'opacity', { t0: t, t1: t + d, to: cue.visible ? 1 : 0, ease: d ? 'inOut' : 'step' }, id, 1)
         return t + d
       }
       case 'camera': {

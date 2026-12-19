@@ -123,7 +123,8 @@ export async function renderAnimation(c: Compiled, file: string, baseDir: string
 export async function renderContactSheet(c: Compiled, file: string, baseDir: string, o: { at?: 'cues' | number; cols?: number; cellWidth?: number } = {}) {
   const at = o.at ?? 'cues'
   const moments = at === 'cues'
-    ? c.cues.filter((q, i, all) => all.findIndex((x) => x.t1 === q.t1) === i).map((q) => ({ t: Math.max(0, q.t1 - 1), label: `${q.action} ${q.target?.split('.').at(-1) ?? ''}` }))
+    ? c.cues.filter((q, i, all) => all.findIndex((x) => x.t1 === q.t1) === i).sort((a, b) => a.t1 - b.t1) // in time order
+        .map((q) => ({ t: Math.max(q.t0, q.t1 - 1), label: `${q.action} ${q.target?.split('.').at(-1) ?? ''}` })) // a cut (t0 = t1) shows its result
     : Array.from({ length: at }, (_, i) => ({ t: Math.round((i * c.duration) / Math.max(1, at - 1)), label: '' }))
   const cw = o.cellWidth ?? 400, ch = Math.round((cw * c.size[1]) / c.size[0]), lh = 22, pad = 12
   const cols = o.cols ?? Math.min(4, moments.length), rows = Math.ceil(moments.length / cols)

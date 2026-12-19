@@ -19,9 +19,9 @@ export const group = (o: Common, ...children: (Node | Ref)[]): Node => ({ type: 
 export const rect = (o: Common, ...children: (Node | Ref)[]): Node => ({ type: 'rect', ...o, children: children.map(asNode) })
 export const text = (o: Common & { text: string; font: Node['font'] }): Node => ({ type: 'text', ...o })
 export const path = (o: Common & { d: string }): Node => ({ type: 'path', ...o })
-type StackOpts = Common & { gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; kind?: 'group' | 'rect' }
-const stack = (dir: 'row' | 'column') => ({ gap, pad, align, kind = 'group', ...o }: StackOpts, ...children: (Node | Ref)[]): Node =>
-  ({ type: kind, ...o, layout: { dir, gap, pad, align }, children: children.map(asNode) })
+type StackOpts = Common & { gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; justify?: 'start' | 'center' | 'end'; kind?: 'group' | 'rect' }
+const stack = (dir: 'row' | 'column') => ({ gap, pad, align, justify, kind = 'group', ...o }: StackOpts, ...children: (Node | Ref)[]): Node =>
+  ({ type: kind, ...o, layout: { dir, gap, pad, align, justify }, children: children.map(asNode) })
 export const column = stack('column')
 export const row = stack('row')
 

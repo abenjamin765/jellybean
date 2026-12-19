@@ -24,7 +24,7 @@ export interface Node {
   id?: string
   type: 'group' | 'rect' | 'text' | 'path'
   // layout: a node with `layout` stacks its children; otherwise children sit at their x/y
-  layout?: { dir: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end' }
+  layout?: { dir: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; /** Main-axis placement of the stack's content (default start). */ justify?: 'start' | 'center' | 'end' }
   x?: number
   y?: number
   width?: number | 'fill'
@@ -39,6 +39,9 @@ export interface Node {
   opacity?: number
   /** Laid out (so it has a box) but takes no space and is not drawn. States toggle it. */
   hidden?: boolean
+  /** Screen space: drawn over the scene, unaffected by the camera (title cards, captions, lower-thirds).
+   *  Only on direct children of the stage. */
+  screen?: boolean
   // text
   text?: string
   font?: { size: number; weight?: number; /** @pattern ^[\w -]+$ */ family?: string; lineHeight?: number }
@@ -58,7 +61,7 @@ export interface Paint { fill: Color; stroke: Color; opacity: number; radius: nu
 export interface StateOverride {
   fill?: Color; stroke?: Color; opacity?: number; radius?: number
   width?: number | 'fill'; height?: number; x?: number; y?: number; hidden?: boolean
-  layout?: { dir?: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end' }
+  layout?: { dir?: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; /** Main-axis placement of the stack's content (default start). */ justify?: 'start' | 'center' | 'end' }
 }
 export const PAINT_PROPS = ['fill', 'stroke', 'opacity', 'radius'] as const
 export interface Box { x: number; y: number; w: number; h: number }

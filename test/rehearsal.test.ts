@@ -42,6 +42,7 @@ describe('contact sheet', () => {
     expect(m.width).toBe(4 * (200 + 12) + 12)
     const n = await renderContactSheet(c, join(tmp, 'six.png'), baseDir, { at: 6, cols: 3, cellWidth: 120 })
     expect([n.cells, n.times[0], n.times.at(-1)]).toEqual([6, 0, c.duration])
+    expect(r.times).toEqual([...r.times].sort((a, b) => a - b)) // cells in time order
   }, 60_000)
 })
 

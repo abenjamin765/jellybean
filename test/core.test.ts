@@ -135,3 +135,15 @@ describe('layering', () => {
     expect([...code.matchAll(/from '\.\/([\w-]+)'/g)].map((m) => m[1]).sort()).toEqual(['model', 'render-svg', 'timeline'])
   })
 })
+
+describe('layout: justify', () => {
+  it('centres and end-aligns a stack along its main axis; start is the default', async () => {
+    const { layout } = await import('../src/layout')
+    const { column: col, row: rw, rect: r } = await import('../src/author')
+    const m = { advances: () => [], vmetrics: () => ({ ascent: 0, descent: 0 }) } as never
+    const y = (j?: 'center' | 'end') => layout(col({ height: 300, gap: 10, justify: j }, r({ id: 'a', width: 10, height: 40 }), r({ id: 'b', width: 10, height: 50 })), [100, 300], m, []).children[0].box.y
+    expect([y(), y('center'), y('end')]).toEqual([0, 100, 200])
+    const x = layout(rw({ width: 100, justify: 'center' }, r({ id: 'a', width: 20, height: 5 })), [100, 100], m, []).children[0].box.x
+    expect(x).toBe(40)
+  })
+})

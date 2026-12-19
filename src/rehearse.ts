@@ -20,12 +20,12 @@ export function lanes(cues: CueInfo[]) {
 /** Every named node with its box and effective opacity at t (ancestors included), in stage space. */
 export function nodesAt(c: Compiled, t: number) {
   const v = evaluate(c, t).values
-  const out: { id: string; box: Box; o: number; node: Resolved }[] = []
+  const out: { id: string; box: Box; o: number; node: Resolved; screen: boolean }[] = []
   const num = (k: string, d: number) => (typeof v[k] === 'number' ? (v[k] as number) : d)
-  const walk = (n: Resolved, o: number) => {
+  const walk = (n: Resolved, o: number, screen = !!n.screen) => {
     const own = o * num(`${n.id}:opacity`, n.opacity ?? 1) * num(`${n.id}:vis`, n.hidden ? 0 : 1) * num(`${n.id}:so`, 1)
-    if (n.id !== 'stage' && named(n.id)) out.push({ id: n.id, box: boxAt(n, v), o: own, node: n })
-    for (const ch of n.children) walk(ch, own)
+    if (n.id !== 'stage' && named(n.id)) out.push({ id: n.id, box: boxAt(n, v), o: own, node: n, screen })
+    for (const ch of n.children) walk(ch, own, screen || !!ch.screen)
   }
   walk(c.scene, 1)
   return { nodes: out, camera: { cx: num('camera:cx', c.size[0] / 2), cy: num('camera:cy', c.size[1] / 2), zoom: num('camera:zoom', 1) }, values: v }

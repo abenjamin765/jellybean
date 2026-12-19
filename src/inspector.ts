@@ -64,16 +64,16 @@ export function mount(c: Compiled, o: { assets?: string } = {}) {
     const worldOn = opts.camera.checked
     if ((player.production === world) !== worldOn) { player.production = worldOn ? world : c; player.pause(); player.seek(t) }
     const z = worldOn ? 1 : camera.zoom, cx = worldOn ? W / 2 : camera.cx, cy = worldOn ? H / 2 : camera.cy
-    const map = (b: Box) => ({ x: (b.x - cx) * z + W / 2, y: (b.y - cy) * z + H / 2, w: b.w * z, h: b.h * z })
+    const view = (b: Box) => ({ x: (b.x - cx) * z + W / 2, y: (b.y - cy) * z + H / 2, w: b.w * z, h: b.h * z })
     const shown = nodes.filter((n) => n.o > 0.01)
     let svg = ''
     if (opts.bounds.checked) for (const n of shown) {
-      const b = map(n.box)
+      const b = n.screen ? n.box : view(n.box)
       svg += `<rect class="bound${n.id === hover ? ' hover' : ''}${n.id === selected ? ' sel' : ''}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}"/>`
     }
     if (opts.anchors.checked) for (const n of shown) {
       if (!n.id.includes('.') && n.node.children.length === 0) continue
-      const b = map(n.box), px = b.x + b.w / 2, py = b.y + b.h / 2
+      const b = n.screen ? n.box : view(n.box), px = b.x + b.w / 2, py = b.y + b.h / 2
       svg += `<circle class="anchor" cx="${px}" cy="${py}" r="3.5"/><text class="alabel" x="${px + 6}" y="${py - 5}">${esc(n.id.split('.').at(-1)!)}</text>`
     }
     if (worldOn) { // the camera's viewport, drawn in the stage
@@ -81,7 +81,7 @@ export function mount(c: Compiled, o: { assets?: string } = {}) {
       svg += `<rect class="frame" x="${camera.cx - fw / 2}" y="${camera.cy - fh / 2}" width="${fw}" height="${fh}"/><text class="flabel" x="${camera.cx - fw / 2 + 6}" y="${camera.cy - fh / 2 + 16}">camera ×${n1(camera.zoom)}</text>`
     }
     const focus = nodes.find((n) => n.id === (hover ?? selected))
-    if (focus) { const b = map(focus.box); svg += `<text class="tip" x="${b.x}" y="${Math.max(12, b.y - 6)}">${esc(focus.id)}</text>` }
+    if (focus) { const b = focus.screen ? focus.box : view(focus.box); svg += `<text class="tip" x="${b.x}" y="${Math.max(12, b.y - 6)}">${esc(focus.id)}</text>` }
     overlay.innerHTML = svg
     // playhead, active cues, inspector
     tl.querySelector('#playhead')!.setAttribute('x1', String(x(t)))
@@ -100,7 +100,7 @@ export function mount(c: Compiled, o: { assets?: string } = {}) {
     const worldOn = opts.camera.checked, z = worldOn ? 1 : camera.zoom, cx = worldOn ? W / 2 : camera.cx, cy = worldOn ? H / 2 : camera.cy
     const sx = ((e.clientX - r.left) / r.width) * W, sy = ((e.clientY - r.top) / r.height) * H
     const px = (sx - W / 2) / z + cx, py = (sy - H / 2) / z + cy
-    return nodes.filter((n) => n.o > 0.01 && px >= n.box.x && px <= n.box.x + n.box.w && py >= n.box.y && py <= n.box.y + n.box.h).sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0]?.id
+    return nodes.filter((n) => { const [qx, qy] = n.screen ? [sx, sy] : [px, py]; return n.o > 0.01 && qx >= n.box.x && qx <= n.box.x + n.box.w && qy >= n.box.y && qy <= n.box.y + n.box.h }).sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0]?.id
   }
   overlay.addEventListener('mousemove', (e) => { const h = hit(e); if (h !== hover) { hover = h; draw() } })
   overlay.addEventListener('mouseleave', () => { hover = undefined; draw() })

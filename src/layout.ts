@@ -79,6 +79,7 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
     const { children = [], layout: lay, width: _w, height: _h, x: _x, y: _y, id: _id, hidden, ...paint } = n
     const out: Resolved = { ...paint, id, box, children: [] }
     if (hidden) out.hidden = true
+    if (n.screen && parentId !== 'stage') diagnostics.push({ level: 'warning', code: 'screen-nested', message: `"${id}" is marked screen but is not a direct child of the stage; it moves with the camera`, path: id })
     if (n.type === 'text') {
       const f = n.font ?? { size: 16 }
       out.graphemes = graphemes(n.text ?? '')
@@ -90,8 +91,12 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
       const [t, r, b, l] = pads(lay.pad)
       const innerW = box.w - l - r, innerH = box.h - t - b
       const gap = lay.gap ?? 0
+      // justify: offset the whole run along the main axis by the free space (none when a child fills)
+      const shownKids = children.filter((c) => !c.hidden)
+      const run = (main: (s: { w: number; h: number }) => number) => shownKids.reduce((a, c) => a + main(measure(c)), 0) + gap * Math.max(0, shownKids.length - 1)
+      const lead = (free: number) => (lay.justify === 'center' ? free / 2 : lay.justify === 'end' ? free : 0)
       if (lay.dir === 'column') {
-        let cy = y + t
+        let cy = y + t + lead(Math.max(0, innerH - run((s) => s.h)))
         children.forEach((c, i) => {
           const cs = measure(c)
           const cw = c.width === 'fill' ? innerW : cs.w
@@ -103,7 +108,7 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
         const shown = children.filter((c) => !c.hidden)
         const fills = Math.max(1, shown.filter((c) => c.width === 'fill').length) // 'fill' children share what's left
         const fixed = shown.reduce((a, c) => a + (c.width === 'fill' ? 0 : measure(c).w), 0) + gap * Math.max(0, shown.length - 1)
-        let cx = x + l
+        let cx = x + l + (shown.some((c) => c.width === 'fill') ? 0 : lead(Math.max(0, innerW - fixed)))
         children.forEach((c, i) => {
           const cs = measure(c)
           const cw = c.width === 'fill' ? Math.max(0, innerW - fixed) / fills : cs.w

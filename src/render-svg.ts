@@ -77,7 +77,9 @@ export function renderSVG(c: Compiled, f: Frame): string {
   }
 
   const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
-  let scene = node(c.scene)
+  // screen-space layers (direct children of the stage) are drawn after the camera group, so it never moves them
+  let scene = node({ ...c.scene, children: c.scene.children.filter((n) => !n.screen) })
+  const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n)).join('')
   for (const [n, inh] of lifted) {
     const g = node(n, inh, true)
     scene += inh.o < 0.999 || inh.tx || inh.ty ? `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}">${g}</g>` : g
@@ -91,6 +93,6 @@ export function renderSVG(c: Compiled, f: Frame): string {
   const cursor = cursorOpacity > 0.001
     ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}><path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>`
     : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${cursor}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${cursor}</svg>`
 }
 

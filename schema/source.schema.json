@@ -540,6 +540,14 @@
             "gap": {
               "type": "number"
             },
+            "justify": {
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
+            },
             "pad": {
               "$ref": "#/definitions/Pad"
             }
@@ -554,6 +562,10 @@
         },
         "radius": {
           "type": "number"
+        },
+        "screen": {
+          "description": "Screen space: drawn over the scene, unaffected by the camera (title cards, captions, lower-thirds). Only on direct children of the stage.",
+          "type": "boolean"
         },
         "shadow": {
           "$ref": "#/definitions/Shadow"
@@ -785,6 +797,14 @@
             },
             "gap": {
               "type": "number"
+            },
+            "justify": {
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
             },
             "pad": {
               "$ref": "#/definitions/Pad"

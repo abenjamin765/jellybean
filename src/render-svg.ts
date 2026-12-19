@@ -16,6 +16,10 @@ export function boxAt(n: Resolved, values: Record<string, Value>) {
 }
 
 /** `href` maps an image `src` to what the frame embeds: a URL in the player, a data URI for export. */
+/** CSS border-radius on a box: one radius for both axes, clamped to half the shorter side (a pill, never an
+ *  oval). SVG given only rx reuses it for ry and clamps each axis on its own, which stretches the corners. */
+const corners = (r: number, w: number, h: number) => { const k = n3(Math.max(0, Math.min(r, w / 2, h / 2))); return `rx="${k}" ry="${k}"` }
+
 export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => string } = {}): string {
   const [W, H] = c.size
   const v = f.values
@@ -64,7 +68,7 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       // strokes are drawn inside the box, like CSS borders
       const i = stroke && stroke !== 'none' ? sw / 2 : 0
       if (!offscreen(here, x, y, w, h, n.shadow ? 1.5 * n.shadow.blur + Math.abs(n.shadow.y) : sw))
-        body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" rx="${n3(radius)}" ${paint('none')}${filter}/>`
+        body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" ${corners(radius, w - 2 * i, h - 2 * i)} ${paint('none')}${filter}/>`
     } else if (n.type === 'text' && n.graphemes) {
       const chars = num(`${n.id}:chars`, n.graphemes.length)
       const text = n.graphemes.slice(0, Math.round(chars)).join('')
@@ -81,7 +85,7 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     } else if (n.type === 'image' && n.src) {
       if (!offscreen(here, x, y, w, h, 0)) {
         const par = n.fit === 'contain' ? 'xMidYMid meet' : n.fit === 'fill' ? 'none' : 'xMidYMid slice'
-        defs.push(`<clipPath id="im-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(radius)}"/></clipPath>`)
+        defs.push(`<clipPath id="im-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" ${corners(radius, w, h)}/></clipPath>`)
         body = `<image href="${at(o.href ? o.href(n.src) : n.src)}" x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" preserveAspectRatio="${par}" clip-path="url(#im-${at(n.id)})"/>`
       }
     } else if (n.type === 'path' && n.d) {
@@ -97,7 +101,7 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     else if (kids && (cs !== 1 || ctx || cty || co < 0.999)) // content transform (morphs): p → p·cs + (ctx, cty)
       kids = `<g${cs !== 1 || ctx || cty ? ` transform="translate(${n3(ctx)} ${n3(cty)}) scale(${n3(cs)})"` : ''}${co < 0.999 ? ` opacity="${n3(co)}"` : ''}>${kids}</g>`
     if (n.clip && kids) {
-      defs.push(`<clipPath id="cl-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(radius)}"/></clipPath>`)
+      defs.push(`<clipPath id="cl-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" ${corners(radius, w, h)}/></clipPath>`)
       kids = `<g clip-path="url(#cl-${at(n.id)})">${kids}</g>`
     }
     const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}`

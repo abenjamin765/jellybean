@@ -1,15 +1,15 @@
 # Status
 
-_Last updated 2026-12-19 · branch `morph` (off `state-layout` ← `phase0-phase1`)_
+_Last updated 2026-12-19 · branch `export-pipeline` (off `morph` ← `state-layout` ← `phase0-phase1`)_
 
 ## Runnable now
 
 ```bash
 pnpm install
-pnpm test                                   # 35 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player
+pnpm test                                   # 36 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player
 pnpm export examples/search.ts --mp4 --png 4200 --inspect 4200
 pnpm export examples/order.ts --mp4 --inspect 3300     # order card states → out/order/video.mp4
-pnpm export examples/follow.ts --mp4                   # H03 "Follow the object" → out/follow/video.mp4 (~3 min)
+pnpm export examples/follow.ts --mp4                   # H03 "Follow the object" → out/follow/video.mp4 (~30 s on 9 workers; --workers n, 1 = serial)
                                             # → out/search/{production.json, poster.png, frame-4200.png, video.mp4} + JSON report
 pnpm dev                                    # player at http://localhost:5173/player.html (run the export first)
 pnpm experiments                            # Phase 0 rendering spike → experiments/out/results.json
@@ -52,12 +52,21 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 - `examples/follow.ts`: order card → detail → fulfilled → dragged into the Shipped list (becomes a row; the
   list makes room) → flies to the phone (becomes a notification) while the camera follows it.
 
+**Parallel export** (branch `export-pipeline`)
+- `eachFrame()` renders SVG on the main thread (~0.3 ms) and rasterizes in a `worker_threads` pool
+  (default `availableParallelism() − 1`), delivering RGBA strictly in frame order with a bounded window
+  (3 × workers). Used by MP4 export; `--workers n` on the CLI.
+- Shadow filter region is now in user space, sized to the blur reach (1.5 × blur) instead of ±50 % of the box.
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
 |---|---|
 | Direct seek = forward playback = reverse playback = JSON round-trip, every frame | `test/core.test.ts` "determinism" — 571 frames hashed four ways |
 | Same source compiles byte-identically | test "compiling twice…" |
+| Parallel export = serial export, byte for byte | `test/export.test.ts` "parallel export…": per-frame RGBA hashes across follow.ts (1 vs 4 workers) and MP4 sha (1 vs 6). Full follow.ts MP4 sha identical at 1, 4 and 9 workers (`22c48b52f636…`). A mutated pool (reversed pixels) fails the test. |
+| follow.ts export (783 frames, 1280×720) | before: 237 ms/frame, 186 s serial. Tighter shadow region: 178 ms/frame, 139 s serial. 9 workers: 28–33 s (≈4.5× over the new serial, ≈6× over before). Runs are noisy on a shared machine (4 workers 36 s, 8 workers 41 s in one run). |
+| Shadow region change is invisible | frames 5000/7500/9500 identical to before; frame 3000 SSIM 0.99998 (PSNR 73 dB) |
 | H01 click aims at a named part after it moves/resizes | test "H01…" (two layouts, cursor lands on each field center) |
 | H05 inspect any moment | `pnpm export … --inspect 4200` prints active cues, camera, cursor, bounds |
 | H06 player frame = exported frame | test "H06…": Chromium player at 4200 ms vs resvg PNG, **SSIM 0.9966** |
@@ -98,8 +107,9 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 - H03 met for the reference production: card → detail → confirmation → list row → phone notification. Not yet:
   text-size interpolation; height-aware content matching in morphs (content scale follows width only); shadow
   interpolation (shadows crossfade); morphing to a destination that is itself mid-transition.
-- Export of shadow-heavy scenes is slow (237 ms/frame at 720p): parallel workers and/or cheaper shadow rendering
-  are now the top performance item.
+- Shadows are still ~85 % of raster time. Layered-rect approximations (8–24 layers) measured only 0–20 % faster
+  than resvg's blur at SSIM 0.995–0.9985, so not adopted. Parallel workers are the lever; MP4 encode (x264
+  medium) shares the same cores.
 - A state change placed in a later `parallel` branch but earlier in time gives a `layout-order` warning rather
   than re-resolving earlier targets.
 - **No JSON Schema/Ajv yet** (R06); compiled JSON is validated structurally by the compiler only. Player trusts input.
@@ -114,7 +124,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 ## Next steps
 
 1. Phase 2 hardening: JSON Schema for Source/Compiled + Ajv validation in CLI and player; reverse-seek property tests over random productions.
-2. Parallel (worker) export; `image` node; explicit z-order; height-aware morph content.
+2. `image` node; explicit z-order; height-aware morph content.
 3. More props (button, toast, list, card) and `drag`; direction presets compiled to explicit cues (R11).
-4. Worker-thread parallel export; GIF/WebP (img2webp) encoders; contact sheet CLI.
+4. GIF/WebP encoders; contact sheet CLI.
 5. Two more reference productions (commercial, looping) to test reuse and the 50 % claim.

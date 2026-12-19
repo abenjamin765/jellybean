@@ -1,5 +1,5 @@
 // ui-motion CLI.
-//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--mp4] [--inspect ms] [--fps n]
+//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--mp4] [--inspect ms] [--fps n] [--workers n]
 // Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png, video.mp4.
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : (args[i + 1] ?? '') }
 const input = args[0]
 if (!input || input.startsWith('--')) {
-  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--mp4] [--inspect ms] [--fps n]')
+  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--mp4] [--inspect ms] [--fps n] [--workers n]')
   process.exit(2)
 }
 const baseDir = process.cwd()
@@ -55,7 +55,8 @@ if (at !== undefined) {
 }
 if (args.includes('--mp4')) {
   const fps = flag('fps') ? Number(flag('fps')) : undefined
-  report.mp4 = await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, onFrame: (i, n) => i % 30 === 0 && process.stderr.write(`\rframe ${i}/${n}`) })
+  const workers = flag('workers') ? Number(flag('workers')) : undefined
+  report.mp4 = await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, onFrame: (i, n) => i % 30 === 0 && process.stderr.write(`\rframe ${i}/${n}`) })
   process.stderr.write('\n')
 }
 console.log(JSON.stringify(report, null, 2))

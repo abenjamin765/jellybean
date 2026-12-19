@@ -138,3 +138,15 @@ the centre of the moving surface (the test checks every frame, error under 0.5 p
 Limits: uniform content scale means content is matched on width, not height. Shadows hand over by
 crossfade, not interpolation. Lifted flight ignores ancestor *scale* transforms. A morph's destination must
 be at rest (not itself mid-transition).
+
+## Addendum (2026-12-19) — parallel export
+
+- **Decision:** keep one pure `renderSVG` on the main thread and parallelize only rasterization, in a
+  `worker_threads` pool running plain-JS resvg (no TS loader in workers). Frames are delivered in order through a
+  bounded window, so memory stays at ≈ 3 × workers frames and the encoder sees the identical byte stream.
+- **Evidence:** byte-identical per-frame RGBA and MP4 between 1 and N workers (test + full follow.ts run);
+  follow.ts 186 s → 28–33 s on a 10-core Mac (shadow-region fix + 9 workers).
+- **Shadows:** resvg's Gaussian blur dominates (288 ms full vs 26 ms without shadows on a 720p follow frame).
+  Sizing the filter region to the blur reach instead of ±50 % of the box cut ~21 % with no visible change. A
+  layered-rect approximation was measured and rejected (≤20 % faster, SSIM ≥ 0.995 but not identical).
+- **Rejected:** child processes (more startup and IPC for no gain), Chromium-based capture (slower, not offline).

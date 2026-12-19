@@ -8,10 +8,11 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { chromium, type Browser } from 'playwright'
 import { assertValid, compile } from '../src/compile'
-import { frameTimes, renderMP4, renderPNG } from '../src/export'
+import { eachFrame, frameTimes, renderMP4, renderPNG } from '../src/export'
 import { column, production, reveal } from '../src/author'
 import { Headline, INTER } from '../src/props'
 import search from '../examples/search'
+import follow from '../examples/follow'
 
 const baseDir = new URL('..', import.meta.url).pathname
 const c = assertValid(compile(search, { baseDir }))
@@ -24,6 +25,17 @@ describe('export', () => {
   it('renders the same PNG for the same timestamp', () => {
     expect(sha(renderPNG(c, 4200, baseDir))).toBe(sha(renderPNG(c, 4200, baseDir)))
   })
+  it('parallel export is byte-identical to serial (frames and MP4)', async () => {
+    const f = assertValid(compile(follow, { baseDir }))
+    const times = frameTimes(f, 4).filter((_, i) => i % 3 === 0) // spread across the whole follow production, shadows included
+    const hashes = async (workers: number) => { const h: string[] = []; await eachFrame(f, times, baseDir, workers, (px, i) => { h[i] = sha(px) }); return h }
+    const serial = await hashes(1)
+    expect(await hashes(4)).toEqual(serial)
+    expect(serial.length).toBe(times.length)
+    const a = join(tmp, 'serial.mp4'), b = join(tmp, 'parallel.mp4')
+    await renderMP4(c, a, baseDir, { fps: 10, workers: 1 }); await renderMP4(c, b, baseDir, { fps: 10, workers: 6 })
+    expect(sha(readFileSync(b))).toBe(sha(readFileSync(a)))
+  }, 120_000)
   it('encodes an H.264 yuv420p MP4 with exactly the expected frames', async () => {
     const h = Headline({ id: 'h', text: 'Hello.' })
     const small = assertValid(compile(production({ size: [320, 180], fps: 30, fonts: INTER, tail: 200, script: reveal(h, { by: 'word' }), stage: column({ align: 'center', pad: 40 }, h) }), { baseDir }))

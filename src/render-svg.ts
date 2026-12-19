@@ -41,7 +41,10 @@ export function renderSVG(c: Compiled, f: Frame): string {
       let filter = ''
       if (n.shadow) {
         const sh = n.shadow
-        defs.push(`<filter id="sh-${n.id}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="${sh.y}" stdDeviation="${sh.blur / 2}" flood-color="${sh.color}" flood-opacity="${sh.opacity}"/></filter>`)
+        // The filter region is the shadow's own reach (3σ around the box, shifted by dy), not a
+        // generous percentage: blur cost scales with region area (ADR: 288 → measured below).
+        const r = 1.5 * sh.blur, top = Math.min(0, sh.y) - r, bottom = Math.max(0, sh.y) + r
+        defs.push(`<filter id="sh-${n.id}" filterUnits="userSpaceOnUse" x="${n3(x - r)}" y="${n3(y + top)}" width="${n3(w + 2 * r)}" height="${n3(h + bottom - top)}"><feDropShadow dx="0" dy="${sh.y}" stdDeviation="${sh.blur / 2}" flood-color="${sh.color}" flood-opacity="${sh.opacity}"/></filter>`)
         filter = ` filter="url(#sh-${n.id})"`
       }
       // strokes are drawn inside the box, like CSS borders

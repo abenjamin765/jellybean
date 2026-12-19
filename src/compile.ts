@@ -2,6 +2,7 @@
 // explicit property-track segments. After this step there is no "click" or "type", only numbers.
 import { applyStates, index, layout } from './layout'
 import { createMeasurer, graphemes, type Measurer } from './text'
+import { alignOffset, breakLines, visibleEnd } from './lines'
 import { bind, type ParamValues } from './params'
 import { sample } from './timeline'
 import { direct, resolveDirection, type Direction } from './direction'
@@ -278,15 +279,20 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if (node.type !== 'text' || !node.graphemes) return node.children
     const gs = node.graphemes, adv = node.advances!
     const words: Resolved[] = []
+    // wrapped text: each word sits on its line (start of line, alignment, line height)
+    const lines = node.wrap ? breakLines(gs, adv, node.wrap.width) : [[0, gs.length] as [number, number]]
+    const lineOf = (i: number) => Math.max(0, lines.findIndex(([s0, e0]) => i >= s0 && i < e0))
+    const lh = node.wrap?.lineHeight ?? node.box.h
+    const lineX = (k: number) => { const [s0, e0] = lines[k]; return node.wrap ? alignOffset(node.wrap.align, node.box.w, adv[visibleEnd(gs, s0, e0)] - adv[s0]) - adv[s0] : 0 }
     let i = 0
     while (i < gs.length) {
-      if (gs[i] === ' ') { i++; continue }
+      if (gs[i] === ' ' || gs[i] === '\n') { i++; continue }
       let j = i
-      while (j < gs.length && gs[j] !== ' ') j++
-      const wg = gs.slice(i, j)
+      while (j < gs.length && gs[j] !== ' ' && gs[j] !== '\n' && (j === i || lineOf(j) === lineOf(i))) j++
+      const wg = gs.slice(i, j), k = lineOf(i)
       const w: Resolved = {
         id: `${node.id}.w${words.length}`, type: 'text', text: wg.join(''), font: node.font, fill: node.fill,
-        box: { x: node.box.x + adv[i], y: node.box.y, w: adv[j] - adv[i], h: node.box.h }, baseline: node.baseline,
+        box: { x: node.box.x + lineX(k) + adv[i], y: node.box.y + k * lh, w: adv[j] - adv[i], h: lh }, baseline: r3(node.baseline! + k * lh),
         graphemes: wg, advances: adv.slice(i, j + 1).map((a) => r3(a - adv[i])), children: [],
       }
       words.push(w)
@@ -358,12 +364,27 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const caret = nodes.get(`${parent}.caret`)
         const placeholder = nodes.get(`${parent}.placeholder`)
         let at = t
-        node.graphemes.forEach((_, i) => {
+        const gs = node.graphemes, adv = node.advances, wrap = node.wrap
+        // wrapped text: each time the typed text gains (or loses) a line, the scene relayouts so its container grows
+        let shownLines = wrap ? Math.max(1, Math.round(geom(node, t).box.h / wrap.lineHeight)) : 1
+        gs.forEach((_, i) => {
           at += (cue.interval ?? 55) * (0.6 + 0.8 * random())
           write(node.id, 'chars', { t0: at, t1: at, to: i + 1, ease: 'step' }, id, 0)
-          if (caret) write(caret.id, 'tx', { t0: at, t1: at, to: node.advances![i + 1], ease: 'step' }, id)
+          let cx = adv[i + 1], cy = 0
+          if (wrap) {
+            const lines = breakLines(gs.slice(0, i + 1), adv, wrap.width), [s0] = lines.at(-1)!
+            cx = adv[i + 1] - adv[s0] + alignOffset(wrap.align, node.box.w, adv[i + 1] - adv[s0]); cy = (lines.length - 1) * wrap.lineHeight
+            if (lines.length !== shownLines) {
+              shownLines = lines.length
+              typed.set(node.id, gs.slice(0, i + 1).join(''))
+              relayout(at, 180, id, path, `typing into "${node.id}"`)
+            }
+            if (caret) write(caret.id, 'ty', { t0: at, t1: at, to: r3(cy), ease: 'step' }, id)
+          }
+          if (caret) write(caret.id, 'tx', { t0: at, t1: at, to: r3(cx), ease: 'step' }, id)
           if (placeholder && i === 0) write(placeholder.id, 'opacity', { t0: at, t1: at, to: 0, ease: 'step' }, id)
         })
+        typed.set(node.id, cue.text)
         return at
       }
       case 'state': {

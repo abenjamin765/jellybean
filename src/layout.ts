@@ -1,6 +1,7 @@
 // A deliberately small layout engine: stacks (row/column, gap, pad, align, one 'fill' size) and
 // absolute x/y. Not CSS. ponytail: no wrapping/flex-grow ratios; evaluate Yoga if props need them.
 import { graphemes, type Measurer } from './text'
+import { breakLines, visibleEnd } from './lines'
 import type { Box, Diagnostic, Node, Pad, Resolved } from './model'
 
 const pads = (p: Pad = 0) => (typeof p === 'number' ? [p, p, p, p] : p)
@@ -36,15 +37,42 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
   const seen = new Set<string>()
   const intrinsic = new Map<Node, { w: number; h: number }>()
 
+  // text shaping, wrapping and ellipsis, once per node: { graphemes, prefix advances, wrap, size }
+  const shaped = new Map<Node, { gs: string[]; adv: number[]; wrap?: Resolved['wrap']; w: number; h: number }>()
+  const shape = (n: Node) => {
+    const hit = shaped.get(n)
+    if (hit) return hit
+    const f = n.font ?? { size: 16 }
+    const lh = f.size * (f.lineHeight ?? 1.3)
+    let gs = graphemes(n.text ?? ''), adv = m.advances(gs, f)
+    const W = typeof n.width === 'number' ? n.width : n.maxWidth
+    let out: { gs: string[]; adv: number[]; wrap?: Resolved['wrap']; w: number; h: number } = { gs, adv, w: adv.at(-1)!, h: lh }
+    if (W !== undefined) {
+      let lines = breakLines(gs, adv, W)
+      if (n.maxLines && lines.length > n.maxLines) { // clamp, ending the last kept line with an ellipsis that fits
+        const [s0, e0] = lines[n.maxLines - 1]
+        const ell = m.advances(['…'], f)[1]
+        let e = visibleEnd(gs, s0, e0)
+        while (e > s0 && adv[e] - adv[s0] + ell > W + 0.01) e--
+        gs = [...gs.slice(0, visibleEnd(gs, s0, e)), '…']
+        adv = m.advances(gs, f)
+        lines = breakLines(gs, adv, W)
+      }
+      const widest = (ls: [number, number][]) => Math.max(0, ...ls.map(([s0, e0]) => adv[visibleEnd(gs, s0, e0)] - adv[s0]))
+      const w = typeof n.width === 'number' ? n.width : Math.min(W, widest(breakLines(gs, adv, Infinity))) // shrink to fit
+      out = { gs, adv, w, h: lines.length * lh, wrap: { width: W, lineHeight: +lh.toFixed(3), ...(n.textAlign && n.textAlign !== 'start' ? { align: n.textAlign } : {}) } }
+    }
+    shaped.set(n, out)
+    return out
+  }
+
   const measure = (n: Node): { w: number; h: number } => {
     const hit = intrinsic.get(n)
     if (hit) return hit
     let w = 0, h = 0
     const kids = (n.children ?? []).filter((k) => !k.hidden) // hidden nodes take no space
     if (n.type === 'text') {
-      const f = n.font ?? { size: 16 }
-      w = m.advances(graphemes(n.text ?? ''), f).at(-1)!
-      h = f.size * (f.lineHeight ?? 1.3)
+      ({ w, h } = shape(n))
     } else if (n.layout) {
       const [t, r, b, l] = pads(n.layout.pad)
       const sizes = kids.map(measure)
@@ -76,16 +104,19 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
     seen.add(id)
     const size = measure(n)
     const box: Box = { x, y, w: w ?? size.w, h: size.h }
-    const { children = [], layout: lay, width: _w, height: _h, x: _x, y: _y, id: _id, hidden, ...paint } = n
+    const { children = [], layout: lay, width: _w, height: _h, x: _x, y: _y, id: _id, hidden, maxWidth: _mw, maxLines: _ml, textAlign: _ta, ...paint } = n
     const out: Resolved = { ...paint, id, box, children: [] }
     if (hidden) out.hidden = true
     if (n.screen && parentId !== 'stage') diagnostics.push({ level: 'warning', code: 'screen-nested', message: `"${id}" is marked screen but is not a direct child of the stage; it moves with the camera`, path: id })
     if (n.type === 'text') {
       const f = n.font ?? { size: 16 }
-      out.graphemes = graphemes(n.text ?? '')
-      out.advances = m.advances(out.graphemes, f).map((a) => +a.toFixed(3))
+      const t = shape(n)
+      out.graphemes = t.gs
+      out.advances = t.adv.map((a) => +a.toFixed(3))
       const { ascent, descent } = m.vmetrics(f)
-      out.baseline = +(y + (box.h - (ascent + descent)) / 2 + ascent).toFixed(3)
+      const lineH = t.wrap ? t.wrap.lineHeight : box.h // first line's baseline; later lines add lineHeight
+      out.baseline = +(y + (lineH - (ascent + descent)) / 2 + ascent).toFixed(3)
+      if (t.wrap) out.wrap = t.wrap
     }
     if (lay) {
       const [t, r, b, l] = pads(lay.pad)

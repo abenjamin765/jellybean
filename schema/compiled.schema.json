@@ -381,6 +381,14 @@
           "pattern": "^[\\w.-]+$",
           "type": "string"
         },
+        "maxLines": {
+          "description": "Stop after this many lines, ending the last one with an ellipsis.",
+          "type": "number"
+        },
+        "maxWidth": {
+          "description": "Wrap text to at most this width; the box shrinks to the widest line (like CSS max-width on an inline-block). A numeric `width` on a text node also wraps, to exactly that width.",
+          "type": "number"
+        },
         "opacity": {
           "type": "number"
         },
@@ -413,6 +421,15 @@
         "text": {
           "type": "string"
         },
+        "textAlign": {
+          "description": "Alignment of wrapped lines inside the box.",
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ],
+          "type": "string"
+        },
         "type": {
           "enum": [
             "group",
@@ -421,6 +438,31 @@
             "path"
           ],
           "type": "string"
+        },
+        "wrap": {
+          "additionalProperties": false,
+          "description": "Wrapped text: lines are broken (src/lines.ts) at render time from the graphemes shown so far.",
+          "properties": {
+            "align": {
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
+            },
+            "lineHeight": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "width",
+            "lineHeight"
+          ],
+          "type": "object"
         }
       },
       "required": [

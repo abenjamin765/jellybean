@@ -565,6 +565,14 @@
           ],
           "type": "object"
         },
+        "maxLines": {
+          "description": "Stop after this many lines, ending the last one with an ellipsis.",
+          "type": "number"
+        },
+        "maxWidth": {
+          "description": "Wrap text to at most this width; the box shrinks to the widest line (like CSS max-width on an inline-block). A numeric `width` on a text node also wraps, to exactly that width.",
+          "type": "number"
+        },
         "opacity": {
           "type": "number"
         },
@@ -595,6 +603,15 @@
           "type": "number"
         },
         "text": {
+          "type": "string"
+        },
+        "textAlign": {
+          "description": "Alignment of wrapped lines inside the box.",
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ],
           "type": "string"
         },
         "type": {

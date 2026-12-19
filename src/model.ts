@@ -44,6 +44,13 @@ export interface Node {
   screen?: boolean
   // text
   text?: string
+  /** Wrap text to at most this width; the box shrinks to the widest line (like CSS max-width on an inline-block).
+   *  A numeric `width` on a text node also wraps, to exactly that width. */
+  maxWidth?: number
+  /** Stop after this many lines, ending the last one with an ellipsis. */
+  maxLines?: number
+  /** Alignment of wrapped lines inside the box. */
+  textAlign?: 'start' | 'center' | 'end'
   font?: { size: number; weight?: number; /** @pattern ^[\w -]+$ */ family?: string; lineHeight?: number }
   // path (in the node's own box coordinates)
   /** SVG path data only. @pattern ^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]*$ */
@@ -75,6 +82,8 @@ export interface Resolved extends Omit<Node, 'children' | 'layout' | 'width' | '
   /** Prefix advance (px) after each grapheme: advances[i] = width of the first i graphemes. */
   advances?: number[]
   graphemes?: string[]
+  /** Wrapped text: lines are broken (src/lines.ts) at render time from the graphemes shown so far. */
+  wrap?: { width: number; lineHeight: number; align?: 'start' | 'center' | 'end' }
   hidden?: boolean
   children: Resolved[]
 }

@@ -1,5 +1,6 @@
 // Frame → SVG string. Pure and DOM-free: the browser player and the offline exporter call the
 // same function, so what you preview is byte-for-byte what you export.
+import { alignOffset, breakLines, visibleEnd } from './lines'
 import type { Compiled, Frame, Resolved, Value } from './model'
 
 const n3 = (v: number) => String(Math.round(v * 1000) / 1000)
@@ -67,7 +68,15 @@ export function renderSVG(c: Compiled, f: Frame): string {
       const chars = num(`${n.id}:chars`, n.graphemes.length)
       const text = n.graphemes.slice(0, Math.round(chars)).join('')
       const ft = n.font ?? { size: 16 }
-      if (text) body = `<text x="${n3(x)}" y="${n3(y + n.baseline! - n.box.y)}" font-family="${at(ft.family ?? c.fonts[0]?.family)}" font-size="${at(ft.size)}" font-weight="${at(ft.weight ?? 400)}" ${paint('#000')} xml:space="preserve">${esc(text)}</text>`
+      const run = (tx: number, ty: number, str: string) => `<text x="${n3(tx)}" y="${n3(ty)}" font-family="${at(ft.family ?? c.fonts[0]?.family)}" font-size="${at(ft.size)}" font-weight="${at(ft.weight ?? 400)}" ${paint('#000')} xml:space="preserve">${esc(str)}</text>`
+      const by = y + n.baseline! - n.box.y
+      if (n.wrap) { // wrap what is shown so far: a word being typed moves down when it overflows
+        const shown = n.graphemes.slice(0, Math.round(chars)), adv = n.advances!
+        body = breakLines(shown, adv, n.wrap.width).map(([s0, e0], k) => {
+          const e = visibleEnd(shown, s0, e0)
+          return e > s0 ? run(x + alignOffset(n.wrap!.align, w, adv[e] - adv[s0]), by + k * n.wrap!.lineHeight, shown.slice(s0, e).join('')) : ''
+        }).join('')
+      } else if (text) body = run(x, by, text)
     } else if (n.type === 'path' && n.d) {
       body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}/>`
     }

@@ -1,0 +1,78 @@
+// Pure, random-access timeline evaluation. No DOM, no clocks, no state between calls:
+// evaluate(c, t) depends only on (c, t), so seeking and sequential playback cannot diverge.
+import type { Compiled, Ease, Frame, Segment, Track, Value } from './model'
+
+const CURVES: Record<string, [number, number, number, number]> = {
+  in: [0.4, 0, 1, 1],
+  out: [0, 0, 0.2, 1],
+  inOut: [0.65, 0, 0.35, 1],
+  house: [0.65, 0, 0.1, 1], // a move inside a shot: long soft tail
+  settle: [0.05, 0.85, 0.3, 1], // arrives at speed, settles
+  trip: [0.78, 0, 0.17, 1], // one long cursor trip
+}
+
+/** cubic-bezier(x1,y1,x2,y2)(t) as CSS defines it. */
+export function bezier([x1, y1, x2, y2]: [number, number, number, number]) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by
+  const x = (u: number) => ((ax * u + bx) * u + cx) * u
+  return (t: number) => {
+    // bisection: monotone in u, deterministic iteration count
+    let lo = 0, hi = 1, u = t
+    for (let i = 0; i < 32; i++) {
+      u = (lo + hi) / 2
+      if (x(u) < t) lo = u
+      else hi = u
+    }
+    return ((ay * u + by) * u + cy) * u
+  }
+}
+
+const cache = new Map<string, (t: number) => number>()
+export function ease(e: Ease, t: number): number {
+  if (t <= 0) return 0
+  if (t >= 1) return 1
+  if (e === 'linear') return t
+  if (e === 'step') return 0
+  const key = typeof e === 'string' ? e : e.join()
+  let f = cache.get(key)
+  if (!f) cache.set(key, (f = bezier(typeof e === 'string' ? CURVES[e] : e)))
+  return f(t)
+}
+
+const hex = (c: string) => {
+  const s = c.length === 4 ? c.replace(/\w/g, (d) => d + d) : c
+  return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16))
+}
+export function interpolate(a: Value, b: Value, p: number): Value {
+  if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * p
+  if (typeof a === 'string' && typeof b === 'string' && a[0] === '#' && b[0] === '#') {
+    const A = hex(a), B = hex(b)
+    return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * p).toString(16).padStart(2, '0')).join('')
+  }
+  return p < 1 ? a : b // discrete values switch at the end of their segment ('step' ease: at the start)
+}
+
+/** Value of one track at t. Segments are sorted and non-overlapping (the compiler guarantees it). */
+export function sample(track: Track, t: number): Value {
+  const segs = track.segments
+  let lo = 0, hi = segs.length - 1, found = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (segs[mid].t0 <= t) (found = mid), (lo = mid + 1)
+    else hi = mid - 1
+  }
+  if (found < 0) return track.base
+  const s: Segment = segs[found]
+  if (t >= s.t1) return s.to
+  const from = s.from ?? track.base
+  if (s.ease === 'step') return s.to
+  return interpolate(from, s.to, ease(s.ease, (t - s.t0) / (s.t1 - s.t0)))
+}
+
+export function evaluate(c: Compiled, t: number): Frame {
+  const time = Math.max(0, Math.min(c.duration, t))
+  const values: Record<string, Value> = {}
+  for (const key in c.tracks) values[key] = sample(c.tracks[key], time)
+  return { t: time, values, active: c.cues.filter((q) => q.t0 <= time && time < q.t1) }
+}

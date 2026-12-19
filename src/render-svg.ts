@@ -1,0 +1,67 @@
+// Frame → SVG string. Pure and DOM-free: the browser player and the offline exporter call the
+// same function, so what you preview is byte-for-byte what you export.
+import type { Compiled, Frame, Resolved, Value } from './model'
+
+const n3 = (v: number) => String(Math.round(v * 1000) / 1000)
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const CURSOR = 'M0 0 L0 22 L6 17 L10 26 L14 24 L10 15 L18 15 Z'
+
+export function renderSVG(c: Compiled, f: Frame): string {
+  const [W, H] = c.size
+  const v = f.values
+  const num = (key: string, d: number) => (typeof v[key] === 'number' ? (v[key] as number) : d)
+  const defs: string[] = []
+
+  const node = (n: Resolved): string => {
+    const opacity = num(`${n.id}:opacity`, n.opacity ?? 1)
+    if (opacity <= 0.001) return ''
+    const tx = num(`${n.id}:tx`, 0), ty = num(`${n.id}:ty`, 0), s = num(`${n.id}:scale`, 1)
+    const { x, y, w, h } = n.box
+    let tf = ''
+    if (tx || ty) tf += `translate(${n3(tx)} ${n3(ty)})`
+    if (s !== 1) tf += ` translate(${n3(x + w / 2)} ${n3(y + h / 2)}) scale(${n3(s)}) translate(${n3(-x - w / 2)} ${n3(-y - h / 2)})`
+    const fill = (v[`${n.id}:fill`] as string | undefined) ?? n.fill
+    const stroke = (v[`${n.id}:stroke`] as string | undefined) ?? n.stroke
+    const paint = (dflt: string) => `fill="${fill ?? dflt}"${stroke && stroke !== 'none' ? ` stroke="${stroke}" stroke-width="${n.strokeWidth ?? 1}"` : ''}`
+    let body = ''
+    if (n.type === 'rect') {
+      let filter = ''
+      if (n.shadow) {
+        const sh = n.shadow
+        defs.push(`<filter id="sh-${n.id}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="${sh.y}" stdDeviation="${sh.blur / 2}" flood-color="${sh.color}" flood-opacity="${sh.opacity}"/></filter>`)
+        filter = ` filter="url(#sh-${n.id})"`
+      }
+      // strokes are drawn inside the box, like CSS borders
+      const i = stroke && stroke !== 'none' ? (n.strokeWidth ?? 1) / 2 : 0
+      body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" rx="${n.radius ?? 0}" ${paint('none')}${filter}/>`
+    } else if (n.type === 'text' && n.graphemes) {
+      const chars = num(`${n.id}:chars`, n.graphemes.length)
+      const text = n.graphemes.slice(0, Math.round(chars)).join('')
+      const ft = n.font ?? { size: 16 }
+      if (text) body = `<text x="${n3(x)}" y="${n3(n.baseline!)}" font-family="${ft.family ?? c.fonts[0]?.family}" font-size="${ft.size}" font-weight="${ft.weight ?? 400}" ${paint('#000')} xml:space="preserve">${esc(text)}</text>`
+    } else if (n.type === 'path' && n.d) {
+      body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${n.d}" ${paint('none')}/>`
+    }
+    let kids = n.children.map(node).join('')
+    if (n.clip && kids) {
+      defs.push(`<clipPath id="cl-${n.id}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n.radius ?? 0}"/></clipPath>`)
+      kids = `<g clip-path="url(#cl-${n.id})">${kids}</g>`
+    }
+    const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}`
+    return `<g id="${n.id}"${attrs}>${body}${kids}</g>`
+  }
+
+  const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
+  const scene = node(c.scene)
+  // The cursor lives in world space (so it aims true under any camera) and is drawn in screen
+  // space at a constant size.
+  const px = (num('cursor:x', c.cursor.start[0]) - cx) * z + W / 2
+  const py = (num('cursor:y', c.cursor.start[1]) - cy) * z + H / 2
+  const k = (H / 720) * 1.25 * (1 - 0.12 * num('cursor:press', 0))
+  const cursorOpacity = num('cursor:opacity', 1)
+  const cursor = cursorOpacity > 0.001
+    ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}><path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>`
+    : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${c.background}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${cursor}</svg>`
+}
+

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ui-motion player</title>
+<style>body{margin:0;padding:32px;background:#f7f7fa;font-family:system-ui} ui-production{max-width:1280px;margin:auto;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 2px 12px #0001}</style></head>
+<body>
+  <!-- Build first: pnpm export examples/search.ts -->
+  <ui-production src="/out/search/production.json" assets="/" autoplay loop aria-label="Search demo: typing a query and opening the first result"></ui-production>
+  <script type="module" src="/src/player.ts"></script>
+</body>
+</html>

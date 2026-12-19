@@ -1,0 +1,107 @@
+// A deliberately small layout engine: stacks (row/column, gap, pad, align, one 'fill' size) and
+// absolute x/y. Not CSS. ponytail: no wrapping/flex-grow ratios; evaluate Yoga if props need them.
+import { graphemes, type Measurer } from './text'
+import type { Box, Diagnostic, Node, Pad, Resolved } from './model'
+
+const pads = (p: Pad = 0) => (typeof p === 'number' ? [p, p, p, p] : p)
+
+export function layout(root: Node, size: [number, number], m: Measurer, diagnostics: Diagnostic[]): Resolved {
+  const seen = new Set<string>()
+  const intrinsic = new Map<Node, { w: number; h: number }>()
+
+  const measure = (n: Node): { w: number; h: number } => {
+    const hit = intrinsic.get(n)
+    if (hit) return hit
+    let w = 0, h = 0
+    const kids = n.children ?? []
+    if (n.type === 'text') {
+      const f = n.font ?? { size: 16 }
+      w = m.advances(graphemes(n.text ?? ''), f).at(-1)!
+      h = f.size * (f.lineHeight ?? 1.3)
+    } else if (n.layout) {
+      const [t, r, b, l] = pads(n.layout.pad)
+      const sizes = kids.map(measure)
+      const gap = (n.layout.gap ?? 0) * Math.max(0, kids.length - 1)
+      if (n.layout.dir === 'column') {
+        w = Math.max(0, ...sizes.map((s) => s.w)) + l + r
+        h = sizes.reduce((a, s) => a + s.h, 0) + gap + t + b
+      } else {
+        w = sizes.reduce((a, s, i) => a + (kids[i].width === 'fill' ? 0 : s.w), 0) + gap + l + r
+        h = Math.max(0, ...sizes.map((s) => s.h)) + t + b
+      }
+    } else {
+      for (const k of kids) {
+        const s = measure(k)
+        w = Math.max(w, (k.x ?? 0) + s.w)
+        h = Math.max(h, (k.y ?? 0) + s.h)
+      }
+    }
+    if (typeof n.width === 'number') w = n.width
+    if (n.height !== undefined) h = n.height
+    const out = { w, h }
+    intrinsic.set(n, out)
+    return out
+  }
+
+  // Named nodes extend the address prefix; anonymous wrappers are transparent to addressing
+  // (they get a unique internal id from their parent's) so 'search.field' survives refactors.
+  const place = (n: Node, x: number, y: number, prefix: string, parentId: string, index: number, w?: number): Resolved => {
+    const id = n.id ? (prefix ? `${prefix}.${n.id}` : n.id) : `${parentId}._${index}`
+    const kidPrefix = !n.id ? prefix : id === 'stage' ? '' : id // stage children are addressed without 'stage.'
+    if (seen.has(id)) diagnostics.push({ level: 'error', code: 'duplicate-id', message: `duplicate node id "${id}"`, path: id })
+    seen.add(id)
+    const size = measure(n)
+    const box: Box = { x, y, w: w ?? size.w, h: size.h }
+    const { children = [], layout: lay, width: _w, height: _h, x: _x, y: _y, id: _id, ...paint } = n
+    const out: Resolved = { ...paint, id, box, children: [] }
+    if (n.type === 'text') {
+      const f = n.font ?? { size: 16 }
+      out.graphemes = graphemes(n.text ?? '')
+      out.advances = m.advances(out.graphemes, f).map((a) => +a.toFixed(3))
+      const { ascent, descent } = m.vmetrics(f)
+      out.baseline = +(y + (box.h - (ascent + descent)) / 2 + ascent).toFixed(3)
+    }
+    if (lay) {
+      const [t, r, b, l] = pads(lay.pad)
+      const innerW = box.w - l - r, innerH = box.h - t - b
+      const gap = lay.gap ?? 0
+      if (lay.dir === 'column') {
+        let cy = y + t
+        children.forEach((c, i) => {
+          const cs = measure(c)
+          const cw = c.width === 'fill' ? innerW : cs.w
+          const cx = x + l + (lay.align === 'center' ? (innerW - cw) / 2 : lay.align === 'end' ? innerW - cw : 0)
+          out.children.push(place(c, cx, cy, kidPrefix, id, i, cw))
+          cy += cs.h + gap
+        })
+      } else {
+        const fixed = children.reduce((a, c) => a + (c.width === 'fill' ? 0 : measure(c).w), 0) + gap * Math.max(0, children.length - 1)
+        let cx = x + l
+        children.forEach((c, i) => {
+          const cs = measure(c)
+          const cw = c.width === 'fill' ? Math.max(0, innerW - fixed) : cs.w
+          const cy = y + t + (lay.align === 'center' ? (innerH - cs.h) / 2 : lay.align === 'end' ? innerH - cs.h : 0)
+          out.children.push(place(c, cx, cy, kidPrefix, id, i, cw))
+          cx += cw + gap
+        })
+      }
+      // H04: content that no longer fits its stack is reported, never silently clipped
+      for (const c of out.children) {
+        if (c.box.x + c.box.w > x + box.w - r + 0.5 || c.box.y + c.box.h > y + box.h - b + 0.5)
+          diagnostics.push({ level: 'warning', code: 'overflow', message: `"${c.id}" overflows "${id}"`, path: c.id })
+      }
+    } else {
+      children.forEach((c, i) => out.children.push(place(c, x + (c.x ?? 0), y + (c.y ?? 0), kidPrefix, id, i, c.width === 'fill' ? box.w - (c.x ?? 0) : undefined)))
+    }
+    return out
+  }
+
+  return place({ ...root, id: 'stage', width: size[0], height: size[1] }, 0, 0, '', '', 0)
+}
+
+/** Depth-first index of resolved nodes by id. */
+export function index(root: Resolved, out = new Map<string, Resolved>()) {
+  out.set(root.id, root)
+  for (const c of root.children) index(c, out)
+  return out
+}

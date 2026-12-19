@@ -1,0 +1,48 @@
+// The authoring surface: small functions that build plain JSON (Node, Cue, Source).
+// Nothing here animates; it only describes intent for compile().
+import type { Cue, Ease, Font, Node, Pad, Source, Value } from './model'
+
+/** A placed prop: its node plus refs to its named parts. */
+export interface Ref { id: string; node: Node; part(name: string): string }
+type Targetish = string | Ref
+const tid = (t: Targetish) => (typeof t === 'string' ? t : t.id)
+const asNode = (c: Node | Ref) => ('node' in c ? c.node : c)
+
+export function ref(node: Node & { id: string }): Ref {
+  return { id: node.id, node, part: (name) => `${node.id}.${name}` }
+}
+
+// ---- scene nodes
+type Common = Omit<Node, 'type' | 'children' | 'layout'>
+export const group = (o: Common, ...children: (Node | Ref)[]): Node => ({ type: 'group', ...o, children: children.map(asNode) })
+export const rect = (o: Common, ...children: (Node | Ref)[]): Node => ({ type: 'rect', ...o, children: children.map(asNode) })
+export const text = (o: Common & { text: string; font: Node['font'] }): Node => ({ type: 'text', ...o })
+export const path = (o: Common & { d: string }): Node => ({ type: 'path', ...o })
+type StackOpts = Common & { gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; kind?: 'group' | 'rect' }
+const stack = (dir: 'row' | 'column') => ({ gap, pad, align, kind = 'group', ...o }: StackOpts, ...children: (Node | Ref)[]): Node =>
+  ({ type: kind, ...o, layout: { dir, gap, pad, align }, children: children.map(asNode) })
+export const column = stack('column')
+export const row = stack('row')
+
+// ---- choreography
+export const sequence = (...seq: Cue[]): Cue => ({ seq })
+export const parallel = (...par: Cue[]): Cue => ({ par })
+export const stagger = (gap: number, cues: Cue[]): Cue => ({ par: cues, stagger: gap })
+export const wait = (ms: number): Cue => ({ wait: ms })
+export const reveal = (t: Targetish, o: { by?: 'node' | 'word'; from?: 'below' | 'fade' | 'scale'; duration?: number; stagger?: number } = {}): Cue => ({ action: 'reveal', target: tid(t), ...o })
+export const hide = (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'hide', target: tid(t), ...o })
+export const type = (t: Targetish, text: string, o: { interval?: number } = {}): Cue => ({ action: 'type', target: tid(t), text, ...o })
+export const state = (t: Targetish, name: string, o: { duration?: number } = {}): Cue => ({ action: 'state', target: tid(t), state: name, ...o })
+export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
+export const cursor = {
+  move: (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
+  click: (t: Targetish): Cue => ({ action: 'click', target: tid(t) }),
+}
+export const camera = {
+  fit: (t: Targetish, o: { pad?: number; maxZoom?: number; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: tid(t), ...o }),
+  reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
+}
+
+export function production(o: { size: [number, number]; fps?: number; background?: string; seed?: number; fonts: Font[]; stage: Node; script: Cue; tail?: number; poster?: number }): Source {
+  return { version: 1, fps: 60, background: '#ffffff', seed: 1, ...o }
+}

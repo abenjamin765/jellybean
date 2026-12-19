@@ -1,0 +1,5 @@
+export * from './model'
+export * from './author'
+export { compile, assertValid, CompileError } from './compile'
+export { evaluate, sample, ease } from './timeline'
+export { renderSVG } from './render-svg'

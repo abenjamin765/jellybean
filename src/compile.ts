@@ -177,10 +177,12 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     }
     for (const ch of changes) {
       const mixed = ch.clip && changes.some((o) => o.clip === ch.clip && o.entering !== ch.entering)
-      const win = !ch.clip ? (ch.entering ? [0.3, 0.9] : [0, 0.3]) // no mask: clear first, then fill
+      // no mask: a crossfade spread over the transition (a swap's labels overlap briefly in the middle); a short or
+      // eased fade read as a pop at 30 fps
+      const win = !ch.clip ? (ch.entering ? [0.4, 1] : [0, 0.6])
         : mixed ? (ch.entering ? [0.75, 1] : [0.65, 1]) // replaced: the edge closes over the old content, then they swap
         : ch.entering ? [0, 0.12] : [0.6, 1] // revealed / covered by the moving edge
-      write(ch.id, 'vis', { t0: t + ld * win[0], t1: t + ld * win[1], to: ch.entering ? 1 : 0, ease: ch.clip ? 'linear' : 'out' }, cueId)
+      write(ch.id, 'vis', { t0: t + ld * win[0], t1: t + ld * win[1], to: ch.entering ? 1 : 0, ease: 'linear' }, cueId)
       end = Math.max(end, t + ld * win[1])
     }
     if (follow) {

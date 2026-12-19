@@ -26,17 +26,25 @@ export interface Node {
   shadow?: Shadow
   clip?: boolean
   opacity?: number
+  /** Laid out (so it has a box) but takes no space and is not drawn. States toggle it. */
+  hidden?: boolean
   // text
   text?: string
   font?: { size: number; weight?: number; family?: string; lineHeight?: number }
   // path (in the node's own box coordinates)
   d?: string
-  /** Paint-only overrides per named state: { focused: { box: { stroke: '#6d5dfc' } } } (part id → props). */
-  states?: Record<string, Record<string, Partial<Paint>>>
+  /**
+   * Overrides per named state, by part path ('' = this node): { focused: { field: { stroke: '#6d5dfc' } } }.
+   * Paint props animate as tracks; layout props (size, position, stack, hidden) trigger a relayout
+   * whose resolved boxes are interpolated.
+   */
+  states?: Record<string, Record<string, StateOverride>>
   children?: Node[]
 }
 
-export interface Paint { fill: Color; stroke: Color; opacity: number }
+export interface Paint { fill: Color; stroke: Color; opacity: number; radius: number }
+export type StateOverride = Partial<Paint> & Partial<Pick<Node, 'width' | 'height' | 'x' | 'y' | 'hidden'>> & { layout?: Partial<NonNullable<Node['layout']>> }
+export const PAINT_PROPS = ['fill', 'stroke', 'opacity', 'radius'] as const
 export interface Box { x: number; y: number; w: number; h: number }
 
 /** A node after layout: absolute stage-space box, full id, text metrics. */
@@ -47,10 +55,11 @@ export interface Resolved extends Omit<Node, 'children' | 'layout' | 'width' | '
   /** Prefix advance (px) after each grapheme: advances[i] = width of the first i graphemes. */
   advances?: number[]
   graphemes?: string[]
+  hidden?: boolean
   children: Resolved[]
 }
 
-export type Ease = 'linear' | 'in' | 'out' | 'inOut' | 'house' | 'settle' | 'trip' | 'step' | [number, number, number, number]
+export type Ease = 'linear' | 'in' | 'out' | 'inOut' | 'house' | 'settle' | 'trip' | 'layout' | 'step' | [number, number, number, number]
 export type Value = number | string
 
 export interface Segment { t0: Ms; t1: Ms; to: Value; ease: Ease; cue: string; from?: Value }

@@ -6,6 +6,12 @@ const n3 = (v: number) => String(Math.round(v * 1000) / 1000)
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const CURSOR = 'M0 0 L0 22 L6 17 L10 26 L14 24 L10 15 L18 15 Z'
 
+/** A node's box at this frame: its resolved box, or the interpolated one during a layout transition. */
+export function boxAt(n: Resolved, values: Record<string, Value>) {
+  const g = (k: string, d: number) => (typeof values[`${n.id}:${k}`] === 'number' ? (values[`${n.id}:${k}`] as number) : d)
+  return { x: g('bx', n.box.x), y: g('by', n.box.y), w: g('bw', n.box.w), h: g('bh', n.box.h) }
+}
+
 export function renderSVG(c: Compiled, f: Frame): string {
   const [W, H] = c.size
   const v = f.values
@@ -13,10 +19,11 @@ export function renderSVG(c: Compiled, f: Frame): string {
   const defs: string[] = []
 
   const node = (n: Resolved): string => {
-    const opacity = num(`${n.id}:opacity`, n.opacity ?? 1)
+    const opacity = num(`${n.id}:opacity`, n.opacity ?? 1) * num(`${n.id}:vis`, n.hidden ? 0 : 1)
     if (opacity <= 0.001) return ''
     const tx = num(`${n.id}:tx`, 0), ty = num(`${n.id}:ty`, 0), s = num(`${n.id}:scale`, 1)
-    const { x, y, w, h } = n.box
+    const { x, y, w, h } = boxAt(n, v)
+    const radius = num(`${n.id}:radius`, n.radius ?? 0)
     let tf = ''
     if (tx || ty) tf += `translate(${n3(tx)} ${n3(ty)})`
     if (s !== 1) tf += ` translate(${n3(x + w / 2)} ${n3(y + h / 2)}) scale(${n3(s)}) translate(${n3(-x - w / 2)} ${n3(-y - h / 2)})`
@@ -33,18 +40,18 @@ export function renderSVG(c: Compiled, f: Frame): string {
       }
       // strokes are drawn inside the box, like CSS borders
       const i = stroke && stroke !== 'none' ? (n.strokeWidth ?? 1) / 2 : 0
-      body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" rx="${n.radius ?? 0}" ${paint('none')}${filter}/>`
+      body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" rx="${n3(radius)}" ${paint('none')}${filter}/>`
     } else if (n.type === 'text' && n.graphemes) {
       const chars = num(`${n.id}:chars`, n.graphemes.length)
       const text = n.graphemes.slice(0, Math.round(chars)).join('')
       const ft = n.font ?? { size: 16 }
-      if (text) body = `<text x="${n3(x)}" y="${n3(n.baseline!)}" font-family="${ft.family ?? c.fonts[0]?.family}" font-size="${ft.size}" font-weight="${ft.weight ?? 400}" ${paint('#000')} xml:space="preserve">${esc(text)}</text>`
+      if (text) body = `<text x="${n3(x)}" y="${n3(y + n.baseline! - n.box.y)}" font-family="${ft.family ?? c.fonts[0]?.family}" font-size="${ft.size}" font-weight="${ft.weight ?? 400}" ${paint('#000')} xml:space="preserve">${esc(text)}</text>`
     } else if (n.type === 'path' && n.d) {
       body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${n.d}" ${paint('none')}/>`
     }
     let kids = n.children.map(node).join('')
     if (n.clip && kids) {
-      defs.push(`<clipPath id="cl-${n.id}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n.radius ?? 0}"/></clipPath>`)
+      defs.push(`<clipPath id="cl-${n.id}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(radius)}"/></clipPath>`)
       kids = `<g clip-path="url(#cl-${n.id})">${kids}</g>`
     }
     const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}`

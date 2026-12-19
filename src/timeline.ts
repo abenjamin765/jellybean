@@ -9,6 +9,7 @@ const CURVES: Record<string, [number, number, number, number]> = {
   house: [0.65, 0, 0.1, 1], // a move inside a shot: long soft tail
   settle: [0.05, 0.85, 0.3, 1], // arrives at speed, settles
   trip: [0.78, 0, 0.17, 1], // one long cursor trip
+  layout: [0.2, 0, 0, 1], // relayout: leaves at once, lands softly (content never waits on an empty box)
 }
 
 /** cubic-bezier(x1,y1,x2,y2)(t) as CSS defines it. */

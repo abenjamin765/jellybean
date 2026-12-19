@@ -9,6 +9,7 @@ import { compile } from './compile'
 import { evaluate } from './timeline'
 import { index } from './layout'
 import { renderMP4, renderPNG } from './export'
+import { boxAt } from './render-svg'
 import type { Compiled, Source } from './model'
 
 const args = process.argv.slice(2)
@@ -49,7 +50,7 @@ if (at !== undefined) {
     active: frame.active,
     camera: { cx: frame.values['camera:cx'], cy: frame.values['camera:cy'], zoom: frame.values['camera:zoom'] },
     cursor: { x: frame.values['cursor:x'], y: frame.values['cursor:y'] },
-    bounds: Object.fromEntries([...nodes].filter(([id]) => !id.includes('_')).map(([id, n]) => [id, n.box])),
+    bounds: Object.fromEntries([...nodes].filter(([id]) => !id.includes('_')).map(([id, n]) => [id, boxAt(n, frame.values)])), // in effect at t
   }
 }
 if (args.includes('--mp4')) {

@@ -83,3 +83,27 @@ Visual check: `experiments/out/grid.png` (A resvg · B Chromium SVG / C Canvas �
 - Browser and resvg text differ by antialiasing only *for the bundled fonts*; scripts that need system
   fallback fonts (CJK, emoji) are untested.
 - Hand-rolled layout must stay small (stack + absolute). If requirements grow, evaluate Yoga.
+
+## Addendum (2026-12-19) — state-driven layout
+
+Prop states may now override layout (`width`, `height`, `x`, `y`, `hidden`, `layout.{gap,pad,align,dir}`)
+as well as paint (`fill`, `stroke`, `opacity`, `radius`).
+
+- **Layout epochs at compile time.** Each `state` cue re-runs layout on the authored tree with every
+  instance's active state applied (`applyStates`) and typed text preserved. Epoch 0 stays the render
+  structure; later epochs contribute only boxes.
+- **Boxes become tracks.** Any node whose box differs between the outgoing and incoming epoch gets
+  `bx/by/bw/bh` segments (ease `layout` = cubic-bezier(0.2,0,0,1), 650 ms default). Every node is absolutely
+  positioned, so interpolating each box independently keeps children aligned with their parents. `evaluate`
+  is unchanged and still pure; the renderer reads `boxAt(node, values)`.
+- **`hidden` = laid out, takes no space, not drawn.** A hidden node waits in the slot it will open into, so
+  entering content fades (`vis` track) in place while the space opens; leaving content clears in the first 30 %.
+- **Identity.** Node ids never change across states, so "the same object" is literal: the title, thumb and
+  badge of an order card are the same nodes in summary, detail and confirmation.
+- **Targets resolve against the layout in effect at the cue's time** (the destination of any transition in
+  progress). `camera.fit` frames the target as it will be when the camera lands. Targeting a part that is hidden
+  at that moment is a `hidden-target` warning.
+- Known limit: cues are compiled in script order; a state change in a later `parallel` branch that lands
+  *earlier* in time than an already-resolved target triggers a `layout-order` warning instead of re-resolving.
+- Not covered: font-size/text-content changes as interpolations (swap via `hidden` instead), shared-element
+  morphs between *different* nodes, and clipping during collapse (content fades rather than being masked).

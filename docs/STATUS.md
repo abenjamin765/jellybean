@@ -1,13 +1,14 @@
 # Status
 
-_Last updated 2026-12-19 · branch `phase0-phase1`_
+_Last updated 2026-12-19 · branch `state-layout` (off `phase0-phase1`)_
 
 ## Runnable now
 
 ```bash
 pnpm install
-pnpm test                                   # 20 tests: timeline, determinism, choreography, validation, export, player (Chromium)
+pnpm test                                   # 27 tests: timeline, determinism, choreography, validation, state layout, export, player (Chromium)
 pnpm export examples/search.ts --mp4 --png 4200 --inspect 4200
+pnpm export examples/order.ts --mp4 --inspect 3300     # H03 order card → out/order/video.mp4
                                             # → out/search/{production.json, poster.png, frame-4200.png, video.mp4} + JSON report
 pnpm dev                                    # player at http://localhost:5173/player.html (run the export first)
 pnpm experiments                            # Phase 0 rendering spike → experiments/out/results.json
@@ -34,6 +35,13 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 - `src/export.ts` + `src/cli.ts` resvg → PNG; raw RGBA → ffmpeg H.264 yuv420p MP4; poster; `--inspect` JSON (active cues, camera, cursor, named bounds).
 - `src/props.ts` first props: `Headline`, `SearchBar` (parts field/query/caret/placeholder, state focused), `Results` (rows, state picked).
 
+**State-driven layout** (branch `state-layout`, ADR addendum)
+- States override size, position, stack settings and `hidden` as well as paint; each state change relayouts and
+  the compiler emits interpolated box tracks (`bx/by/bw/bh`) plus `vis` fades. Ids are stable across states.
+- Targets and `camera.fit` resolve against the layout in effect at the cue's time; `--inspect` bounds are the
+  boxes in effect at t.
+- `OrderCard` prop (summary → detail → fulfilled confirmation) and `examples/order.ts`.
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
@@ -48,6 +56,11 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 | Compiler/evaluator/renderer are DOM-free; player imports only evaluator+renderer | tests under "layering" |
 | MP4 is H.264 yuv420p with exact frame count | test "encodes an H.264…" (ffprobe `-count_frames`) |
 | Export throughput | 1280×720 @60 fps: 571 frames in 31.5 s (**55 ms/frame**), single thread |
+| State transition interpolates continuously (380→520 px wide, title moves <12 px per 60 fps frame) | `test/state-layout.test.ts` |
+| Seek = forward = reverse = JSON round-trip through both relayouts (497 frames) | `test/state-layout.test.ts` |
+| Cursor clicks the button at its *expanded* position; camera frames the *expanded* card | `test/state-layout.test.ts` |
+| Hidden parts take no space, fade in/out, badge resizes to its swapped label | `test/state-layout.test.ts` |
+| Order story export | 497 frames @60 fps 720p, 40 ms/frame → `out/order/video.mp4` |
 | Compiled production size | `out/search/production.json` 12.3 KB |
 
 ## Baseline vs slice (same story)
@@ -66,7 +79,11 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 
 ## Risks / known gaps
 
-- **Prop states are paint-only**; no relayout per state (blocks H03 transform/continuity).
+- H03 partially met: one object, three forms, identity kept. Not yet: morphing *between different nodes*
+  (shared-element), text-size interpolation, masking content during collapse (there's a ~150 ms beat where the
+  card is larger than its remaining content).
+- A state change placed in a later `parallel` branch but earlier in time gives a `layout-order` warning rather
+  than re-resolving earlier targets.
 - **No JSON Schema/Ajv yet** (R06); compiled JSON is validated structurally by the compiler only. Player trusts input.
 - **No images** node type yet (R01). No z-order control beyond tree order.
 - Cursor targets the layout box at rest; a target mid-animation (e.g. sliding in) is aimed at its final place.
@@ -79,7 +96,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 ## Next steps
 
 1. Phase 2 hardening: JSON Schema for Source/Compiled + Ajv validation in CLI and player; reverse-seek property tests over random productions.
-2. Relayout-capable states and shared-part transitions (H03); `image` node; z-order.
+2. Shared-element transitions between different nodes; `image` node; z-order; crossfade tuning for collapse.
 3. More props (button, toast, list, card) and `drag`; direction presets compiled to explicit cues (R11).
 4. Worker-thread parallel export; GIF/WebP (img2webp) encoders; contact sheet CLI.
 5. Two more reference productions (commercial, looping) to test reuse and the 50 % claim.

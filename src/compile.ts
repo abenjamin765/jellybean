@@ -1,8 +1,8 @@
 // Source → Compiled. Resolves layout and named targets, then expands every semantic cue into
 // explicit property-track segments. After this step there is no "click" or "type", only numbers.
-import { index, layout } from './layout'
+import { applyStates, index, layout } from './layout'
 import { createMeasurer, graphemes, type Measurer } from './text'
-import type { Compiled, Cue, CueInfo, Diagnostic, Ease, Resolved, Segment, Source, Track, Value } from './model'
+import { PAINT_PROPS, type Box, type Compiled, type Cue, type CueInfo, type Diagnostic, type Ease, type Resolved, type Segment, type Source, type Track, type Value } from './model'
 
 export class CompileError extends Error {
   constructor(public diagnostics: Diagnostic[]) {
@@ -19,6 +19,7 @@ const rng = (seed: number) => () => {
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000
+const BOX = { bx: 'x', by: 'y', bw: 'w', bh: 'h' } as const
 const CURSOR_ARC: Ease = [0.5, 0, 0.25, 1] // y eases differently from x → a shallow, hand-like arc
 
 export interface CompileOptions { baseDir: string; measurer?: Measurer }
@@ -45,6 +46,9 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
     if (prop === 'chars') return n.graphemes?.length ?? 0
     if (prop === 'fill') return n.fill ?? 'none'
     if (prop === 'stroke') return n.stroke ?? 'none'
+    if (prop === 'radius') return n.radius ?? 0
+    if (prop === 'vis') return epochs[0].boxes.get(id)!.hidden ? 0 : 1
+    if (prop in BOX) return n.box[BOX[prop as keyof typeof BOX]]
     return 0 // tx, ty
   }
   /** Append a segment. `base` overrides the track's resting value if this cue creates the track. */
@@ -52,6 +56,28 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
     const key = `${id}:${prop}`
     const tr = (tracks[key] ??= { base: base ?? baseOf(id, prop), segments: [] })
     tr.segments.push({ ...seg, t0: Math.round(seg.t0), t1: Math.round(seg.t1), to: typeof seg.to === 'number' ? r3(seg.to) : seg.to, cue })
+  }
+
+  // ---- layout epochs: the scene is re-laid-out at every state change. Epoch 0 is the render
+  // structure; each later epoch only contributes boxes, which become bx/by/bw/bh/vis tracks.
+  type Geom = { box: Box; hidden: boolean }
+  const geoms = (root: Resolved, out = new Map<string, Geom>(), hiddenAbove = false) => {
+    const hidden = hiddenAbove || !!root.hidden
+    out.set(root.id, { box: root.box, hidden })
+    for (const c of root.children) geoms(c, out, hidden)
+    return out
+  }
+  const epochs: { t: number; boxes: Map<string, Geom> }[] = [{ t: -Infinity, boxes: geoms(scene) }]
+  const epochAt = (t: number) => epochs.reduce((a, e) => (e.t <= t ? e : a), epochs[0])
+  const geom = (node: Resolved, t: number) => epochAt(t).boxes.get(node.id) ?? { box: node.box, hidden: false }
+  const active = new Map<string, string>() // instance id → active state
+  const typed = new Map<string, string>() // text node id → typed content (kept across relayouts)
+  const splitTexts: Resolved[] = []
+  /** Word boxes follow their text node's box in every epoch. */
+  const addWordBoxes = (boxes: Map<string, Geom>, text: Resolved) => {
+    const tb = boxes.get(text.id)
+    if (!tb) return
+    for (const w of text.children) boxes.set(w.id, { box: { ...w.box, x: tb.box.x + (w.box.x - text.box.x), y: tb.box.y + (w.box.y - text.box.y) }, hidden: tb.hidden })
   }
 
   const start: [number, number] = [W * 0.82, H * 0.86]
@@ -69,7 +95,12 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
     else err('missing-target', `no node "${id}"; known: ${[...nodes.keys()].filter((k) => k.includes(id.split('.')[0])).slice(0, 8).join(', ') || '(none similar)'}`, path)
     return undefined
   }
-  const center = (node: Resolved) => [node.box.x + node.box.w / 2, node.box.y + node.box.h / 2]
+  /** Where a target is at time t: its box in the layout in effect then (at rest, after any transition). */
+  const center = (node: Resolved, t: number, path: string) => {
+    const g = geom(node, t)
+    if (g.hidden) diagnostics.push({ level: 'warning', code: 'hidden-target', message: `"${node.id}" is hidden at ${Math.round(t)} ms`, path })
+    return [g.box.x + g.box.w / 2, g.box.y + g.box.h / 2]
+  }
 
   const move = (to: number[], t: number, id: string, duration?: number) => {
     const dist = Math.hypot(to[0] - cursor[0], to[1] - cursor[1])
@@ -102,6 +133,8 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
       i = j
     }
     Object.assign(node, { type: 'group', text: undefined, graphemes: undefined, advances: undefined, children: words })
+    splitTexts.push(node)
+    for (const e of epochs) addWordBoxes(e.boxes, node)
     return words
   }
 
@@ -140,12 +173,12 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
       }
       case 'move': {
         const node = target(cue.target, path)
-        return node ? move(center(node), t, id, cue.duration) : t
+        return node ? move(center(node, t, path), t, id, cue.duration) : t
       }
       case 'click': {
         const node = target(cue.target, path)
         if (!node) return t
-        const at = move(center(node), t, id) + 60
+        const at = move(center(node, t, path), t, id) + 60
         write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         write('cursor', 'press', { t0: at + 90, t1: at + 220, to: 0, ease: 'out' }, id)
         write(node.id, 'scale', { t0: at, t1: at + 90, to: 0.97, ease: 'out' }, id)
@@ -157,6 +190,7 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
         if (!node) return t
         if (node.type !== 'text') { err('type-target', `type needs a text node, "${node.id}" is ${node.type}`, path); return t }
         node.text = cue.text
+        typed.set(node.id, cue.text)
         node.graphemes = graphemes(cue.text)
         node.advances = m.advances(node.graphemes, node.font ?? { size: 16 }).map(r3)
         const parent = node.id.slice(0, node.id.lastIndexOf('.'))
@@ -176,17 +210,50 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
         if (!node) return t
         const states = node.states ?? {}
         const d = cue.duration ?? 200
-        const apply = (part: string, props: Record<string, Value | undefined>) => {
-          const pid = part ? `${node.id}.${part}` : node.id
-          if (!target(pid, path)) return
-          for (const [prop, to] of Object.entries(props)) if (to !== undefined) write(pid, prop, { t0: t, t1: t + d, to, ease: 'out' }, id)
+        if (cue.state !== 'default' && !states[cue.state]) {
+          err('missing-state', `"${node.id}" has no state "${cue.state}" (has: ${Object.keys(states).join(', ') || 'none'})`, path)
+          return t
         }
-        if (cue.state === 'default') {
-          for (const parts of Object.values(states))
-            for (const [part, props] of Object.entries(parts)) apply(part, Object.fromEntries(Object.keys(props).map((k) => [k, baseOf(part ? `${node.id}.${part}` : node.id, k)])))
-        } else if (!states[cue.state]) err('missing-state', `"${node.id}" has no state "${cue.state}" (has: ${Object.keys(states).join(', ') || 'none'})`, path)
-        else for (const [part, props] of Object.entries(states[cue.state])) apply(part, props)
-        return t + d
+        // paint: tween each overridden paint prop to the state's value (or back to base for 'default')
+        const paint = (o: Record<string, unknown>) => Object.fromEntries(PAINT_PROPS.filter((k) => k in o).map((k) => [k, o[k] as Value]))
+        const parts = cue.state === 'default'
+          ? Object.values(states).flatMap((st) => Object.entries(st).map(([part, o]) => [part, Object.fromEntries(Object.keys(paint(o)).map((k) => [k, baseOf(part ? `${node.id}.${part}` : node.id, k)]))] as const))
+          : Object.entries(states[cue.state]).map(([part, o]) => [part, paint(o)] as const)
+        for (const [part, props] of parts) {
+          const pid = part ? `${node.id}.${part}` : node.id
+          if (!target(pid, path)) continue
+          for (const [prop, to] of Object.entries(props)) write(pid, prop, { t0: t, t1: t + d, to, ease: 'out' }, id)
+        }
+        // layout: relayout with the new active states; interpolate every box that moved
+        if (cue.state === 'default') active.delete(node.id)
+        else active.set(node.id, cue.state)
+        const found: Diagnostic[] = []
+        const relaid = layout(applyStates(src.stage, active, typed), src.size, m, found)
+        for (const f of found) {
+          const message = `${f.message} in state "${cue.state}"`
+          if (!diagnostics.some((x) => x.message === message)) diagnostics.push({ ...f, message })
+        }
+        const boxes = geoms(relaid)
+        for (const text of splitTexts) addWordBoxes(boxes, text)
+        const prev = epochAt(t).boxes
+        const ld = cue.duration ?? 650
+        let end = t + d
+        for (const [nid, g] of boxes) {
+          const was = prev.get(nid)
+          if (!was || !nodes.has(nid)) continue
+          for (const [prop, k] of Object.entries(BOX))
+            if (Math.abs(g.box[k] - was.box[k]) > 0.01) { write(nid, prop, { t0: t, t1: t + ld, to: g.box[k], ease: 'layout' }, id); end = Math.max(end, t + ld) }
+          if (g.hidden !== was.hidden) {
+            // appearing content fades in as the space opens; leaving content clears out first
+            const [t0, t1] = g.hidden ? [t, t + ld * 0.3] : [t + ld * 0.3, t + ld * 0.9]
+            write(nid, 'vis', { t0, t1, to: g.hidden ? 0 : 1, ease: 'out' }, id)
+            end = Math.max(end, t1)
+          }
+        }
+        if (epochs.some((e) => e.t > t)) diagnostics.push({ level: 'warning', code: 'layout-order', message: `state change at ${Math.round(t)} ms is earlier than one compiled before it; targets resolved in between used the older layout`, path })
+        epochs.push({ t, boxes })
+        epochs.sort((x, y) => x.t - y.t)
+        return end
       }
       case 'set': {
         const node = target(cue.target, path)
@@ -202,8 +269,9 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
           const node = target(cue.fit, path)
           if (!node) return t
           const pad = cue.pad ?? 48
-          ;[cx, cy] = center(node)
-          zoom = Math.min(cue.maxZoom ?? 2, W / (node.box.w + pad * 2), H / (node.box.h + pad * 2))
+          ;[cx, cy] = center(node, t + d, path) // frame where the target will be when the move lands
+          const { box } = geom(node, t + d)
+          zoom = Math.min(cue.maxZoom ?? 2, W / (box.w + pad * 2), H / (box.h + pad * 2))
         }
         for (const [prop, to] of [['cx', cx], ['cy', cy], ['zoom', zoom]] as const) write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? 'house' }, id)
         return t + d

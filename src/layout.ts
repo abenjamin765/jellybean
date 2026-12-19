@@ -5,6 +5,32 @@ import type { Box, Diagnostic, Node, Pad, Resolved } from './model'
 
 const pads = (p: Pad = 0) => (typeof p === 'number' ? [p, p, p, p] : p)
 
+// Named nodes extend the address prefix; anonymous wrappers are transparent to addressing
+// (they get a unique internal id from their parent's) so 'search.field' survives refactors.
+const ids = (n: Node, prefix: string, parentId: string, index: number) => {
+  const id = n.id ? (prefix ? `${prefix}.${n.id}` : n.id) : `${parentId}._${index}`
+  return { id, kidPrefix: !n.id ? prefix : id === 'stage' ? '' : id } // stage children are addressed without 'stage.'
+}
+
+/**
+ * The authored tree with each instance's active state applied (layout and paint overrides from
+ * `states[name][part]`) and typed text substituted. Re-laid-out at every state change.
+ */
+export function applyStates(root: Node, active: Map<string, string>, text: Map<string, string>): Node {
+  const over = new Map<string, Partial<Node>>()
+  const walk = (n: Node, prefix: string, parentId: string, index: number): Node => {
+    const { id, kidPrefix } = ids(n, prefix, parentId, index)
+    const st = active.get(id)
+    if (st && n.states?.[st]) for (const [part, o] of Object.entries(n.states[st])) over.set(part ? `${id}.${part}` : id, o as Partial<Node>)
+    const o = over.get(id)
+    const out: Node = { ...n, ...o, layout: o?.layout ? { ...n.layout!, ...o.layout } : n.layout }
+    if (text.has(id)) out.text = text.get(id)
+    if (n.children) out.children = n.children.map((c, i) => walk(c, kidPrefix, id, i))
+    return out
+  }
+  return walk({ ...root, id: 'stage' }, '', '', 0)
+}
+
 export function layout(root: Node, size: [number, number], m: Measurer, diagnostics: Diagnostic[]): Resolved {
   const seen = new Set<string>()
   const intrinsic = new Map<Node, { w: number; h: number }>()
@@ -13,7 +39,7 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
     const hit = intrinsic.get(n)
     if (hit) return hit
     let w = 0, h = 0
-    const kids = n.children ?? []
+    const kids = (n.children ?? []).filter((k) => !k.hidden) // hidden nodes take no space
     if (n.type === 'text') {
       const f = n.font ?? { size: 16 }
       w = m.advances(graphemes(n.text ?? ''), f).at(-1)!
@@ -43,17 +69,15 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
     return out
   }
 
-  // Named nodes extend the address prefix; anonymous wrappers are transparent to addressing
-  // (they get a unique internal id from their parent's) so 'search.field' survives refactors.
   const place = (n: Node, x: number, y: number, prefix: string, parentId: string, index: number, w?: number): Resolved => {
-    const id = n.id ? (prefix ? `${prefix}.${n.id}` : n.id) : `${parentId}._${index}`
-    const kidPrefix = !n.id ? prefix : id === 'stage' ? '' : id // stage children are addressed without 'stage.'
+    const { id, kidPrefix } = ids(n, prefix, parentId, index)
     if (seen.has(id)) diagnostics.push({ level: 'error', code: 'duplicate-id', message: `duplicate node id "${id}"`, path: id })
     seen.add(id)
     const size = measure(n)
     const box: Box = { x, y, w: w ?? size.w, h: size.h }
-    const { children = [], layout: lay, width: _w, height: _h, x: _x, y: _y, id: _id, ...paint } = n
+    const { children = [], layout: lay, width: _w, height: _h, x: _x, y: _y, id: _id, hidden, ...paint } = n
     const out: Resolved = { ...paint, id, box, children: [] }
+    if (hidden) out.hidden = true
     if (n.type === 'text') {
       const f = n.font ?? { size: 16 }
       out.graphemes = graphemes(n.text ?? '')
@@ -72,22 +96,23 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
           const cw = c.width === 'fill' ? innerW : cs.w
           const cx = x + l + (lay.align === 'center' ? (innerW - cw) / 2 : lay.align === 'end' ? innerW - cw : 0)
           out.children.push(place(c, cx, cy, kidPrefix, id, i, cw))
-          cy += cs.h + gap
+          if (!c.hidden) cy += cs.h + gap // a hidden child waits in the slot it will open into
         })
       } else {
-        const fixed = children.reduce((a, c) => a + (c.width === 'fill' ? 0 : measure(c).w), 0) + gap * Math.max(0, children.length - 1)
+        const shown = children.filter((c) => !c.hidden)
+        const fixed = shown.reduce((a, c) => a + (c.width === 'fill' ? 0 : measure(c).w), 0) + gap * Math.max(0, shown.length - 1)
         let cx = x + l
         children.forEach((c, i) => {
           const cs = measure(c)
           const cw = c.width === 'fill' ? Math.max(0, innerW - fixed) : cs.w
           const cy = y + t + (lay.align === 'center' ? (innerH - cs.h) / 2 : lay.align === 'end' ? innerH - cs.h : 0)
           out.children.push(place(c, cx, cy, kidPrefix, id, i, cw))
-          cx += cw + gap
+          if (!c.hidden) cx += cw + gap
         })
       }
       // H04: content that no longer fits its stack is reported, never silently clipped
       for (const c of out.children) {
-        if (c.box.x + c.box.w > x + box.w - r + 0.5 || c.box.y + c.box.h > y + box.h - b + 0.5)
+        if (!c.hidden && (c.box.x + c.box.w > x + box.w - r + 0.5 || c.box.y + c.box.h > y + box.h - b + 0.5))
           diagnostics.push({ level: 'warning', code: 'overflow', message: `"${c.id}" overflows "${id}"`, path: c.id })
       }
     } else {

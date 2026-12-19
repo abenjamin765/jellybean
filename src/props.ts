@@ -48,3 +48,51 @@ export function Results(o: { id: string; items: string[]; width?: number }) {
   const r = ref({ ...node, id: o.id })
   return { ...r, row: (i: number) => r.part(`r${i}`), rows: o.items.map((_, i) => r.part(`r${i}`)) }
 }
+
+/**
+ * One object, three representations (H03): a compact order summary that expands into its
+ * detail view and then becomes a fulfillment confirmation. Every part keeps its identity, so
+ * state changes relayout and interpolate instead of swapping scenes.
+ * Parts: `summary`, `summary.thumb`, `summary.badge`, `detail`, `detail.fulfill`, `confirm`.
+ * States: expanded, fulfilled.
+ */
+export function OrderCard(o: { id: string; number: string; customer: string; items: { name: string; price: string }[]; total: string }) {
+  const green = '#1f9d55'
+  const line = () => rect({ width: 'fill', height: 1, fill: theme.line })
+  const priced = (id: string, label: string, price: string, weight = 400) =>
+    row({ id, width: 'fill', align: 'center' },
+      text({ id: 'label', text: label, font: { size: 15, weight }, fill: theme.body }),
+      group({ width: 'fill', height: 1 }),
+      text({ id: 'price', text: price, font: { size: 15, weight: weight === 400 ? 500 : weight }, fill: theme.body }))
+  const node = column(
+    { id: o.id, kind: 'rect', width: 380, pad: 16, gap: 16, radius: 18, fill: theme.surface, shadow: SHADOW, clip: true,
+      states: {
+        expanded: { '': { width: 520, radius: 24 }, 'summary.thumb': { width: 88, height: 88, radius: 18 }, detail: { hidden: false } },
+        fulfilled: {
+          '': { width: 440 }, detail: { hidden: true }, confirm: { hidden: false },
+          'summary.badge': { fill: '#dcf5e3' }, 'summary.badge.status': { hidden: true }, 'summary.badge.done': { hidden: false },
+        },
+      } },
+    row({ id: 'summary', width: 'fill', gap: 14, align: 'center' },
+      rect({ id: 'thumb', width: 56, height: 56, radius: 12, fill: '#ffd9a8' }),
+      column({ id: 'meta', gap: 4 },
+        text({ id: 'title', text: `Order ${o.number}`, font: { size: 18, weight: 600 }, fill: theme.ink }),
+        text({ id: 'customer', text: `${o.customer} · ${o.items.length} items`, font: { size: 14 }, fill: theme.muted })),
+      group({ width: 'fill', height: 1 }),
+      row({ id: 'badge', kind: 'rect', pad: [6, 12, 6, 12], radius: 14, fill: '#fff1cc' },
+        text({ id: 'status', text: 'Pending', font: { size: 13, weight: 600 }, fill: '#a86a00' }),
+        text({ id: 'done', text: 'Fulfilled', font: { size: 13, weight: 600 }, fill: green, hidden: true }))),
+    column({ id: 'detail', width: 'fill', gap: 12, hidden: true },
+      line(),
+      ...o.items.map((it, i) => priced(`item${i}`, it.name, it.price)),
+      line(),
+      priced('total', 'Total', o.total, 600),
+      column({ id: 'fulfill', kind: 'rect', width: 'fill', align: 'center', pad: [14, 0, 14, 0], radius: 12, fill: theme.accent },
+        text({ id: 'label', text: 'Fulfill order', font: { size: 16, weight: 600 }, fill: '#ffffff' }))),
+    row({ id: 'confirm', width: 'fill', gap: 10, align: 'center', hidden: true },
+      rect({ width: 18, height: 18, radius: 9, fill: green }),
+      text({ text: `Shipped to ${o.customer.split(' ')[0]} · arrives Thursday`, font: { size: 14 }, fill: theme.muted })),
+  )
+  const r = ref({ ...node, id: o.id })
+  return { ...r, summary: r.part('summary'), fulfill: r.part('detail.fulfill'), badge: r.part('summary.badge') }
+}

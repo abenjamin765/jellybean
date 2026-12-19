@@ -6,7 +6,7 @@ _Last updated 2026-12-19 · branch `export-pipeline` (off `morph` ← `state-lay
 
 ```bash
 pnpm install
-pnpm test                                   # 64 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player, params/directions/schema, representative changes
+pnpm test                                   # 71 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player, params/directions/schema, representative changes
 pnpm export examples/search.ts --mp4 --png 4200 --inspect 4200
 pnpm export examples/order.ts --mp4 --inspect 3300     # order card states → out/order/video.mp4
 pnpm export examples/follow.ts --webp --gif --width 640 --png 9000 --svg 9000   # animated WebP/GIF + static frames
@@ -15,6 +15,11 @@ pnpm export examples/follow.ts --mp4                   # H03 "Follow the object"
 pnpm export examples/follow.ts --params examples/brands/fernhill.json --direction tutorial --mp4   # hero 05: re-branded, re-themed, tutorial pacing
 pnpm export out/follow/source.json --params '{"accent":"#e5484d"}' --png 5000   # the portable JSON form, schema-checked
 pnpm export examples/follow.ts --png 5000 --width 1920 # same-aspect output size change (PNG/MP4/WebP/GIF)
+pnpm export examples/assemble.ts --mp4                 # hero 01: the interface assembles itself
+pnpm export examples/impossible.ts --mp4               # hero 04: the impossible interface
+pnpm export examples/impossible.ts --mp4 --fps 30 --out out/hero06 && \
+  pnpm export examples/impossible.ts --webp --gif --fps 25 --width 640 --publish --title "The impossible interface" --out out/hero06
+                                            # hero 06: out/hero06/index.html embeds the player and links MP4/WebP/GIF/PNG (serve the folder statically)
 pnpm schema                                 # regenerate schema/*.schema.json from src/model.ts
 pnpm dev                                    # player at http://localhost:5173/player.html (run the export first)
 pnpm experiments                            # Phase 0 rendering spike → experiments/out/results.json
@@ -97,6 +102,20 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 - `camera.fit([a, b, …])`: frames the union of the targets; keeps framing them through relayouts and morphs until
   the next camera cue (hidden targets drop out). `examples/order.ts` now re-centres on the collapsing card.
 
+**Hero moments 01, 04, 06** (brief-4 numbering; branch `export-pipeline`)
+- Engine fix first: a camera cue starting at the same instant as a relayout hands off from the previous fit's
+  tracking instead of conflicting (also when it ends before the relayout).
+- **01 "The interface assembles itself"** (`examples/assemble.ts`, ≈ brief H02 REVEAL): six raw blocks fly from a
+  parts tray into an empty app window at once and become a sidebar, header, three metrics and a chart; the tray
+  collapses, the window recentres under the following camera; bars grow, numbers type in. New props: `Block`,
+  `StatCard`, `BarChart` (state `filled`), `SideNav`.
+- **04 "The impossible interface"** (`examples/impossible.ts`): a headline word drops into the app's command field,
+  the Upgrade button grows into the pricing page, the Pro plan is pulled out through the window's clipped edge
+  and lands on the desktop as a widget, with the camera framing window and widget together.
+- **06 "One source, published everywhere"** (≈ brief H06 PUBLISH): `--publish` writes a static folder with the
+  embed page (`<ui-production>`), a 9 KB bundled player, the fonts, and download links for every format exported
+  from the same source.
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
@@ -113,6 +132,9 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 | Hero 05 | all four brand × direction combinations compile with zero diagnostics and identical cue lists (`test/portable.test.ts`); contact sheet `docs/hero05-contact-sheet.png` |
 | Overlapping morphs | `test/gaps.test.ts`: no conflicts; final boxes equal the static layout; each flight lands on its destination although it moved mid-flight; no box track moves more than 4 px in 1 ms. Reverting either fix fails a test. |
 | Cursor visibility, multi-target camera | `test/gaps.test.ts`: opacity 0 → fade → 1 → 0, cursor absent from SVG while hidden; union framing; re-framing after a layout change; reset stops following; overlapping camera cues still conflict |
+| Hero 01 / 04 | `test/heroes.test.ts`: zero diagnostics; six morphs in flight together; end states (parts shown, blocks gone, window centred, values typed, bars grown; word, button, card each became their destination; the widget lands outside the window and was lifted above the clip in flight) |
+| Hero 06: player = PNG = MP4 = WebP = GIF at the same instant | `test/publish.test.ts`: published folder self-contained; Chromium loads `index.html`, seeks to 6200 ms; SSIM vs the PNG: player 0.9945, MP4 0.9942, WebP 1.0, GIF 0.9995; a frame 400 ms later scores lower (the check can fail). Also opened in the in-app browser: the page plays, seeks and lists all four downloads. |
+| Camera hand-off | `test/gaps.test.ts`: fit + relayout at the same instant, both orders and a fit shorter than the relayout: no diagnostics, lands on the new target, no jump, deterministic; failed before the fix |
 | Shadow region change is invisible | frames 5000/7500/9500 identical to before; frame 3000 SSIM 0.99998 (PSNR 73 dB) |
 | H01 click aims at a named part after it moves/resizes | test "H01…" (two layouts, cursor lands on each field center) |
 | H05 inspect any moment | `pnpm export … --inspect 4200` prints active cues, camera, cursor, bounds |
@@ -186,7 +208,7 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 
 ## Next steps
 
-1. Hero moments 01 (interface assembles itself), 04 (impossible interface), 06 (embed + seek + every format from one source).
+1. PowerPoint / Google Slides / Keynote smoke tests of the MP4 in the real apps (needs a person); Google Docs poster link.
 2. Reverse-seek property tests over random productions; package size caps.
 3. `image` node; explicit z-order; height-aware morph content.
 4. More props (button, toast, list, card); a `loop` direction preset.

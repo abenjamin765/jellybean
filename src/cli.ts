@@ -1,5 +1,5 @@
 // ui-motion CLI.
-//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]
+//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--width px] [--inspect ms] [--fps n] [--workers n]
 // Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png|.svg, video.mp4|.webp|.gif.
 // --width re-renders PNG/MP4/WebP/GIF frames at that width (same aspect); --fps defaults to the production's (GIF: 25).
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
@@ -10,6 +10,7 @@ import { compile } from './compile'
 import { validateCompiled, validateSource } from './validate'
 import { evaluate } from './timeline'
 import { index } from './layout'
+import { publish } from './publish'
 import { renderAnimation, renderMP4, renderPNG, renderStandaloneSVG } from './export'
 import { boxAt } from './render-svg'
 import type { Compiled, Source } from './model'
@@ -18,10 +19,10 @@ const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : (args[i + 1] ?? '') }
 const input = args[0]
 if (!input || input.startsWith('--')) {
-  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]')
+  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--width px] [--inspect ms] [--fps n] [--workers n]')
   process.exit(2)
 }
-const KNOWN = ['out', 'png', 'svg', 'params', 'direction', 'inspect', 'fps', 'workers', 'width'], SWITCHES = ['mp4', 'webp', 'gif']
+const KNOWN = ['out', 'png', 'svg', 'params', 'direction', 'inspect', 'fps', 'workers', 'width', 'title'], SWITCHES = ['mp4', 'webp', 'gif', 'publish']
 for (let i = 1; i < args.length; i++) {
   const name = args[i].slice(2)
   if (!args[i].startsWith('--') || !(KNOWN.includes(name) || SWITCHES.includes(name))) { console.error(`unknown argument "${args[i]}"`); process.exit(2) }
@@ -85,5 +86,10 @@ for (const format of ['webp', 'gif'] as const) {
   if (!args.includes(`--${format}`)) continue
   report[format] = await renderAnimation(c, `${out}/video.${format}`, baseDir, { format, fps, workers, width, onFrame: progress })
   process.stderr.write('\n')
+}
+// --publish: a static folder for the web (embed page + player + fonts) beside the formats exported above
+if (args.includes('--publish')) {
+  const title = flag('title') ?? basename(input).replace(/\.\w+$/, '')
+  ;(report.files as string[]).push(...await publish(c, out, baseDir, { title, description: `${title}: an animated interface demo` }))
 }
 console.log(JSON.stringify(report, null, 2))

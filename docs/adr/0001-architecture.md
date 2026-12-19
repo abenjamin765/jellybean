@@ -181,3 +181,12 @@ be at rest (not itself mid-transition).
 - **Camera follows its fit targets** until the next camera cue (union of boxes; hidden targets drop out).
 - **Numbering:** brief-4 hero numbers differ from the product brief's H01–H06. Hero 05 here = brief H04 REUSE
   + R11 presets.
+
+## Addendum (2026-12-19) — hero moments and publishing
+
+- **Camera hand-off.** Segments from a camera cue may take over the camera's fit-tracking segments; ties at the
+  same instant keep compile order, so the newest cue wins deterministically. Camera cue vs camera cue still
+  conflicts.
+- **Publish = static folder.** `--publish` writes index.html + an IIFE player bundle (Vite at publish time) +
+  fonts beside the exported formats. No server-side code, no module loader; any static host works. Rejected: a
+  ZIP package (optional per the brief) until there is a consumer for it.

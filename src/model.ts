@@ -1,15 +1,26 @@
 // The data model. Everything here is plain JSON: a Source is what authors (or agents)
 // write; a Compiled production is what the player and exporter consume.
 
+import type { Param } from './params'
+import type { Direction } from './direction'
+
 export type Ms = number
+/** Hex color, 'none', or a parameter placeholder. @pattern ^(#[0-9a-fA-F]{3,8}|none|\{\{[\w.-]+\}\})$ */
 export type Color = string
 export type Pad = number | [number, number, number, number] // top right bottom left
 
 export interface Shadow { y: number; blur: number; color: Color; opacity: number }
-export interface Font { family: string; weight: number; src: string }
+export interface Font {
+  /** @pattern ^[\w -]+$ */
+  family: string
+  weight: number
+  /** Relative path to a bundled font file: no URLs, no absolute paths, no `..`. @pattern ^(?![/\\])(?![a-zA-Z][\w+.-]*:)(?!.*\.\.)[\w./ -]+\.(ttf|otf)$ */
+  src: string
+}
 
 /** A scene node as authored. `id` is local; the compiler prefixes it with its ancestors' ids. */
 export interface Node {
+  /** @pattern ^[\w-]+$ */
   id?: string
   type: 'group' | 'rect' | 'text' | 'path'
   // layout: a node with `layout` stacks its children; otherwise children sit at their x/y
@@ -30,8 +41,9 @@ export interface Node {
   hidden?: boolean
   // text
   text?: string
-  font?: { size: number; weight?: number; family?: string; lineHeight?: number }
+  font?: { size: number; weight?: number; /** @pattern ^[\w -]+$ */ family?: string; lineHeight?: number }
   // path (in the node's own box coordinates)
+  /** SVG path data only. @pattern ^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]*$ */
   d?: string
   /**
    * Overrides per named state, by part path ('' = this node): { focused: { field: { stroke: '#6d5dfc' } } }.
@@ -43,12 +55,17 @@ export interface Node {
 }
 
 export interface Paint { fill: Color; stroke: Color; opacity: number; radius: number }
-export type StateOverride = Partial<Paint> & Partial<Pick<Node, 'width' | 'height' | 'x' | 'y' | 'hidden'>> & { layout?: Partial<NonNullable<Node['layout']>> }
+export interface StateOverride {
+  fill?: Color; stroke?: Color; opacity?: number; radius?: number
+  width?: number | 'fill'; height?: number; x?: number; y?: number; hidden?: boolean
+  layout?: { dir?: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end' }
+}
 export const PAINT_PROPS = ['fill', 'stroke', 'opacity', 'radius'] as const
 export interface Box { x: number; y: number; w: number; h: number }
 
 /** A node after layout: absolute stage-space box, full id, text metrics. */
 export interface Resolved extends Omit<Node, 'children' | 'layout' | 'width' | 'height' | 'x' | 'y' | 'id'> {
+  /** @pattern ^[\w.-]+$ */
   id: string
   box: Box
   baseline?: number
@@ -97,6 +114,10 @@ export interface Source {
   /** Time after the last cue before the production ends. */
   tail?: Ms
   poster?: Ms
+  /** Exposed parameters: each `{{name}}` in the source is bound from these (or values passed to compile). */
+  params?: Record<string, Param>
+  /** Direction preset name or object (compile options override it). */
+  direction?: Direction | string
 }
 
 export interface CueInfo { id: string; action: string; target?: string; t0: Ms; t1: Ms }
@@ -115,6 +136,8 @@ export interface Compiled {
   tracks: Record<string, Track> // key: `${nodeId}:${prop}` | `camera:cx` | `cursor:x` ...
   cues: CueInfo[]
   diagnostics: Diagnostic[]
+  /** The direction the timeline was compiled with (informational: tracks are already explicit). */
+  direction?: Direction
 }
 
 /** What evaluate() returns: every track's value at t, plus inspection data. */

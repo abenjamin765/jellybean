@@ -3,6 +3,8 @@
 import type { Compiled, Frame, Resolved, Value } from './model'
 
 const n3 = (v: number) => String(Math.round(v * 1000) / 1000)
+/** Attribute value: everything that isn't a number we formatted ourselves is escaped (player renders via innerHTML). */
+const at = (v: unknown) => esc(String(v))
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const CURSOR = 'M0 0 L0 22 L6 17 L10 26 L14 24 L10 15 L18 15 Z'
 
@@ -35,7 +37,7 @@ export function renderSVG(c: Compiled, f: Frame): string {
     if (s !== 1) tf += ` translate(${n3(x + w / 2)} ${n3(y + h / 2)}) scale(${n3(s)}) translate(${n3(-x - w / 2)} ${n3(-y - h / 2)})`
     const fill = (v[`${n.id}:fill`] as string | undefined) ?? n.fill
     const stroke = (v[`${n.id}:stroke`] as string | undefined) ?? n.stroke
-    const paint = (dflt: string) => `fill="${fill ?? dflt}"${stroke && stroke !== 'none' ? ` stroke="${stroke}" stroke-width="${n.strokeWidth ?? 1}"` : ''}`
+    const paint = (dflt: string) => `fill="${at(fill ?? dflt)}"${stroke && stroke !== 'none' ? ` stroke="${at(stroke)}" stroke-width="${at(n.strokeWidth ?? 1)}"` : ''}`
     let body = ''
     if (n.type === 'rect') {
       let filter = ''
@@ -44,8 +46,8 @@ export function renderSVG(c: Compiled, f: Frame): string {
         // The filter region is the shadow's own reach (3σ around the box, shifted by dy), not a
         // generous percentage: blur cost scales with region area (ADR: 288 → measured below).
         const r = 1.5 * sh.blur, top = Math.min(0, sh.y) - r, bottom = Math.max(0, sh.y) + r
-        defs.push(`<filter id="sh-${n.id}" filterUnits="userSpaceOnUse" x="${n3(x - r)}" y="${n3(y + top)}" width="${n3(w + 2 * r)}" height="${n3(h + bottom - top)}"><feDropShadow dx="0" dy="${sh.y}" stdDeviation="${sh.blur / 2}" flood-color="${sh.color}" flood-opacity="${sh.opacity}"/></filter>`)
-        filter = ` filter="url(#sh-${n.id})"`
+        defs.push(`<filter id="sh-${at(n.id)}" filterUnits="userSpaceOnUse" x="${n3(x - r)}" y="${n3(y + top)}" width="${n3(w + 2 * r)}" height="${n3(h + bottom - top)}"><feDropShadow dx="0" dy="${at(sh.y)}" stdDeviation="${at(sh.blur / 2)}" flood-color="${at(sh.color)}" flood-opacity="${at(sh.opacity)}"/></filter>`)
+        filter = ` filter="url(#sh-${at(n.id)})"`
       }
       // strokes are drawn inside the box, like CSS borders
       const i = stroke && stroke !== 'none' ? (n.strokeWidth ?? 1) / 2 : 0
@@ -54,9 +56,9 @@ export function renderSVG(c: Compiled, f: Frame): string {
       const chars = num(`${n.id}:chars`, n.graphemes.length)
       const text = n.graphemes.slice(0, Math.round(chars)).join('')
       const ft = n.font ?? { size: 16 }
-      if (text) body = `<text x="${n3(x)}" y="${n3(y + n.baseline! - n.box.y)}" font-family="${ft.family ?? c.fonts[0]?.family}" font-size="${ft.size}" font-weight="${ft.weight ?? 400}" ${paint('#000')} xml:space="preserve">${esc(text)}</text>`
+      if (text) body = `<text x="${n3(x)}" y="${n3(y + n.baseline! - n.box.y)}" font-family="${at(ft.family ?? c.fonts[0]?.family)}" font-size="${at(ft.size)}" font-weight="${at(ft.weight ?? 400)}" ${paint('#000')} xml:space="preserve">${esc(text)}</text>`
     } else if (n.type === 'path' && n.d) {
-      body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${n.d}" ${paint('none')}/>`
+      body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}/>`
     }
     const so = num(`${n.id}:so`, 1) // surface (own body) opacity
     if (so <= 0.001) body = ''
@@ -67,11 +69,11 @@ export function renderSVG(c: Compiled, f: Frame): string {
     else if (kids && (cs !== 1 || ctx || cty || co < 0.999)) // content transform (morphs): p → p·cs + (ctx, cty)
       kids = `<g${cs !== 1 || ctx || cty ? ` transform="translate(${n3(ctx)} ${n3(cty)}) scale(${n3(cs)})"` : ''}${co < 0.999 ? ` opacity="${n3(co)}"` : ''}>${kids}</g>`
     if (n.clip && kids) {
-      defs.push(`<clipPath id="cl-${n.id}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(radius)}"/></clipPath>`)
-      kids = `<g clip-path="url(#cl-${n.id})">${kids}</g>`
+      defs.push(`<clipPath id="cl-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" rx="${n3(radius)}"/></clipPath>`)
+      kids = `<g clip-path="url(#cl-${at(n.id)})">${kids}</g>`
     }
     const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}`
-    return `<g id="${n.id}"${attrs}>${body}${kids}</g>`
+    return `<g id="${at(n.id)}"${attrs}>${body}${kids}</g>`
   }
 
   const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
@@ -89,6 +91,6 @@ export function renderSVG(c: Compiled, f: Frame): string {
   const cursor = cursorOpacity > 0.001
     ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}><path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>`
     : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${c.background}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${cursor}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${cursor}</svg>`
 }
 

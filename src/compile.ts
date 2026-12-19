@@ -2,7 +2,9 @@
 // explicit property-track segments. After this step there is no "click" or "type", only numbers.
 import { applyStates, index, layout } from './layout'
 import { createMeasurer, graphemes, type Measurer } from './text'
-import { PAINT_PROPS, type Box, type Compiled, type Cue, type CueInfo, type Diagnostic, type Ease, type Resolved, type Segment, type Source, type Track, type Value } from './model'
+import { bind, type ParamValues } from './params'
+import { direct, resolveDirection, type Direction } from './direction'
+import { PAINT_PROPS, type Box, type Compiled, type Cue, type CueInfo, type Diagnostic, type Ease, type Resolved, type Segment, type Source, type StateOverride, type Track, type Value } from './model'
 
 export class CompileError extends Error {
   constructor(public diagnostics: Diagnostic[]) {
@@ -22,10 +24,22 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000
 const BOX = { bx: 'x', by: 'y', bw: 'w', bh: 'h' } as const
 const CURSOR_ARC: Ease = [0.5, 0, 0.25, 1] // y eases differently from x → a shallow, hand-like arc
 
-export interface CompileOptions { baseDir: string; measurer?: Measurer }
+export interface CompileOptions {
+  baseDir: string
+  measurer?: Measurer
+  /** Values for the production's exposed parameters (`source.params`). */
+  params?: ParamValues
+  /** A direction preset name or object; overrides `source.direction`. */
+  direction?: Direction | string
+}
 
-export function compile(src: Source, opts: CompileOptions): Compiled {
-  const diagnostics: Diagnostic[] = []
+export function compile(source: Source, opts: CompileOptions): Compiled {
+  const bound = bind(source, opts.params)
+  const diagnostics: Diagnostic[] = bound.diagnostics
+  const dir = resolveDirection(opts.direction ?? source.direction)
+  const src = bound.source
+  const script = dir ? direct(src.script, dir) : src.script
+  const motion: Ease = dir?.ease ?? 'house'
   const err = (code: string, message: string, path?: string) => diagnostics.push({ level: 'error', code, message, path })
   if (src.version !== 1) err('version', `unsupported source version ${src.version}`)
   if (!(Number.isInteger(src.fps) && src.fps > 0)) err('fps', 'fps must be a positive integer')
@@ -201,7 +215,7 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
     const dist = Math.hypot(to[0] - cursor[0], to[1] - cursor[1])
     if (dist < 1) return t
     const d = duration ?? Math.min(1100, Math.max(450, 350 + dist * 0.6))
-    write('cursor', 'x', { t0: t, t1: t + d, to: to[0], ease: 'house' }, id)
+    write('cursor', 'x', { t0: t, t1: t + d, to: to[0], ease: motion }, id)
     write('cursor', 'y', { t0: t, t1: t + d, to: to[1], ease: CURSOR_ARC }, id)
     cursor[0] = to[0], cursor[1] = to[1]
     return t + d
@@ -310,7 +324,7 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
           return t
         }
         // paint: tween each overridden paint prop to the state's value (or back to base for 'default')
-        const paint = (o: Record<string, unknown>) => Object.fromEntries(PAINT_PROPS.filter((k) => k in o).map((k) => [k, o[k] as Value]))
+        const paint = (o: StateOverride) => Object.fromEntries(PAINT_PROPS.filter((k) => k in o).map((k) => [k, o[k] as Value]))
         const parts = cue.state === 'default'
           ? Object.values(states).flatMap((st) => Object.entries(st).map(([part, o]) => [part, Object.fromEntries(Object.keys(paint(o)).map((k) => [k, baseOf(part ? `${node.id}.${part}` : node.id, k)]))] as const))
           : Object.entries(states[cue.state]).map(([part, o]) => [part, paint(o)] as const)
@@ -327,7 +341,7 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
       case 'morph': {
         const a = target(cue.target, path), b = target(cue.to, path)
         if (!a || !b) return t
-        return morph(a, b, t, cue.duration ?? 900, cue.ease ?? 'house', id, path)
+        return morph(a, b, t, cue.duration ?? 900, cue.ease ?? motion, id, path)
       }
       case 'drag': {
         // press on `target`, carry it to `to` (morphing into it when carry is set), release
@@ -336,7 +350,7 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
         const at = move(center(a, t, path), t, id) + 60
         write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         const d = cue.duration ?? 1100
-        const ease: Ease = 'house'
+        const ease = motion
         const land = cue.carry ? morph(a, b, at + 90, d, ease, id, path) : at + 90 + d
         const [tx, ty] = center(b, land, path)
         write('cursor', 'x', { t0: at + 90, t1: land, to: tx, ease }, id)
@@ -363,13 +377,22 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
           const { box } = geom(node, t + d)
           zoom = Math.min(cue.maxZoom ?? 2, W / (box.w + pad * 2), H / (box.h + pad * 2))
         }
-        for (const [prop, to] of [['cx', cx], ['cy', cy], ['zoom', zoom]] as const) write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? 'house' }, id)
+        for (const [prop, to] of [['cx', cx], ['cy', cy], ['zoom', zoom]] as const) write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id)
         return t + d
       }
     }
   }
 
-  const end = run(src.script, 0, 'script')
+  let end = run(script, 0, 'script')
+
+  // Tempo: one uniform time scale over everything the script produced (same as scaling every duration,
+  // wait, stagger and typing interval), so pacing changes without touching choreography.
+  const k = dir?.tempo ?? 1
+  if (k !== 1) {
+    for (const tr of Object.values(tracks)) for (const s of tr.segments) { s.t0 = r3(s.t0 * k); s.t1 = r3(s.t1 * k) }
+    for (const c of cues) { c.t0 = Math.round(c.t0 * k); c.t1 = Math.round(c.t1 * k) }
+    end *= k
+  }
 
   // Finalize: sort, reject overlapping writes, and fill each segment's `from` with the value before it.
   for (const [key, tr] of Object.entries(tracks)) {
@@ -384,7 +407,7 @@ export function compile(src: Source, opts: CompileOptions): Compiled {
 
   const duration = Math.round(end + (src.tail ?? 1200))
   return {
-    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts,
+    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(dir && { direction: dir }),
     poster: src.poster ?? Math.round(end), scene, cursor: { start }, tracks, cues, diagnostics,
   }
 }

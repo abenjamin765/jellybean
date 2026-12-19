@@ -125,7 +125,7 @@ describe('validation', () => {
 
 describe('layering', () => {
   it('compiler, evaluator and renderer have no DOM dependencies', () => {
-    for (const f of ['model', 'author', 'layout', 'timeline', 'compile', 'render-svg', 'props']) {
+    for (const f of ['model', 'author', 'layout', 'timeline', 'compile', 'render-svg', 'props', 'theme', 'params', 'direction']) {
       const code = readFileSync(new URL(`../src/${f}.ts`, import.meta.url), 'utf8')
       expect(code, f).not.toMatch(/\b(document|window|HTMLElement|requestAnimationFrame)\b/)
     }

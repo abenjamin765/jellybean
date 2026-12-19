@@ -1,5 +1,6 @@
 // The authoring surface: small functions that build plain JSON (Node, Cue, Source).
 // Nothing here animates; it only describes intent for compile().
+import { THEME, type Theme } from './theme'
 import type { Cue, Ease, Font, Node, Pad, Source, Value } from './model'
 
 /** A placed prop: its node plus refs to its named parts. */
@@ -45,6 +46,9 @@ export const camera = {
   reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
 }
 
-export function production(o: { size: [number, number]; fps?: number; background?: string; seed?: number; fonts: Font[]; stage: Node; script: Cue; tail?: number; poster?: number }): Source {
-  return { version: 1, fps: 60, background: '#ffffff', seed: 1, ...o }
+/** A production. Theme tokens (`theme.*` in props) are declared as color parameters with the default theme. */
+export function production(o: { size: [number, number]; fps?: number; background?: string; seed?: number; fonts: Font[]; stage: Node; script: Cue; tail?: number; poster?: number; params?: Source['params']; direction?: Source['direction']; theme?: Partial<Theme> }): Source {
+  const { theme: t, params, ...rest } = o
+  const themeParams = Object.fromEntries(Object.entries({ ...THEME, ...t }).map(([k, v]) => [k, { type: 'color' as const, default: v }]))
+  return { version: 1, fps: 60, background: '#ffffff', seed: 1, ...rest, params: { ...themeParams, ...params } }
 }

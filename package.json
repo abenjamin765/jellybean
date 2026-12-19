@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "experiments": "node experiments/run.mjs",
     "export": "tsx src/cli.ts",
-    "dev": "vite --open /player.html"
+    "dev": "vite --open /player.html",
+    "schema": "ts-json-schema-generator --path src/model.ts --type Source --tsconfig tsconfig.json --no-type-check -o schema/source.schema.json && ts-json-schema-generator --path src/model.ts --type Compiled --tsconfig tsconfig.json --no-type-check -o schema/compiled.schema.json"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
@@ -17,12 +18,14 @@
     "@types/react": "^18.3.33",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.3.1",
+    "ajv": "^8.20.0",
     "fontkit": "^3.1.1",
     "lucide-react": "0.468.0",
     "playwright": "1.64.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "sharp": "^0.35.6",
+    "ts-json-schema-generator": "^3.0.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",

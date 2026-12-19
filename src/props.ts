@@ -7,8 +7,9 @@ export const INTER: Font[] = [400, 500, 600, 700].map((weight) => ({
   family: 'Inter', weight, src: `assets/fonts/Inter-${({ 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold' } as const)[weight as 400]}.ttf`,
 }))
 
-export const theme = { ink: '#0f1222', body: '#1b1d29', muted: '#8a8fa3', line: '#dfe1ea', accent: '#6d5dfc', accentSoft: '#eeebff', surface: '#ffffff', well: '#f6f7fb' }
-const SHADOW = { y: 14, blur: 36, color: '#0b1020', opacity: 0.12 }
+import { theme } from './theme'
+export { THEME, theme, type Theme } from './theme'
+const SHADOW = { y: 14, blur: 36, color: theme.shadow, opacity: 0.12 }
 const MAGNIFIER = 'M8 14.5a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13Z M12.8 12.8 17 17'
 
 export function Headline(o: { id: string; text: string; size?: number }) {
@@ -58,7 +59,6 @@ export function Results(o: { id: string; items: string[]; width?: number }) {
  */
 export function OrderCard(o: { id: string; number: string; customer: string; items: { name: string; price: string }[]; total: string; widths?: [number, number, number] }) {
   const [wc, we, wf] = o.widths ?? [380, 520, 440]
-  const green = '#1f9d55'
   const line = () => rect({ width: 'fill', height: 1, fill: theme.line })
   const priced = (id: string, label: string, price: string, weight = 400) =>
     row({ id, width: 'fill', align: 'center' },
@@ -71,27 +71,27 @@ export function OrderCard(o: { id: string; number: string; customer: string; ite
         expanded: { '': { width: we, radius: 24 }, 'summary.thumb': { width: 88, height: 88, radius: 18 }, detail: { hidden: false } },
         fulfilled: {
           '': { width: wf }, detail: { hidden: true }, confirm: { hidden: false },
-          'summary.badge': { fill: '#dcf5e3' }, 'summary.badge.status': { hidden: true }, 'summary.badge.done': { hidden: false },
+          'summary.badge': { fill: theme.successSoft }, 'summary.badge.status': { hidden: true }, 'summary.badge.done': { hidden: false },
         },
       } },
     row({ id: 'summary', width: 'fill', gap: 14, align: 'center' },
-      rect({ id: 'thumb', width: 56, height: 56, radius: 12, fill: '#ffd9a8' }),
+      rect({ id: 'thumb', width: 56, height: 56, radius: 12, fill: theme.highlight }),
       column({ id: 'meta', gap: 4 },
         text({ id: 'title', text: `Order ${o.number}`, font: { size: 18, weight: 600 }, fill: theme.ink }),
         text({ id: 'customer', text: `${o.customer} · ${o.items.length} items`, font: { size: 14 }, fill: theme.muted })),
       group({ width: 'fill', height: 1 }),
-      row({ id: 'badge', kind: 'rect', pad: [6, 12, 6, 12], radius: 14, fill: '#fff1cc' },
-        text({ id: 'status', text: 'Pending', font: { size: 13, weight: 600 }, fill: '#a86a00' }),
-        text({ id: 'done', text: 'Fulfilled', font: { size: 13, weight: 600 }, fill: green, hidden: true }))),
+      row({ id: 'badge', kind: 'rect', pad: [6, 12, 6, 12], radius: 14, fill: theme.warnSoft },
+        text({ id: 'status', text: 'Pending', font: { size: 13, weight: 600 }, fill: theme.warn }),
+        text({ id: 'done', text: 'Fulfilled', font: { size: 13, weight: 600 }, fill: theme.success, hidden: true }))),
     column({ id: 'detail', width: 'fill', gap: 12, hidden: true },
       line(),
       ...o.items.map((it, i) => priced(`item${i}`, it.name, it.price)),
       line(),
       priced('total', 'Total', o.total, 600),
       column({ id: 'fulfill', kind: 'rect', width: 'fill', align: 'center', pad: [14, 0, 14, 0], radius: 12, fill: theme.accent },
-        text({ id: 'label', text: 'Fulfill order', font: { size: 16, weight: 600 }, fill: '#ffffff' }))),
+        text({ id: 'label', text: 'Fulfill order', font: { size: 16, weight: 600 }, fill: theme.onAccent }))),
     row({ id: 'confirm', width: 'fill', gap: 10, align: 'center', hidden: true },
-      rect({ width: 18, height: 18, radius: 9, fill: green }),
+      rect({ width: 18, height: 18, radius: 9, fill: theme.success }),
       text({ text: `Shipped to ${o.customer.split(' ')[0]} · arrives Thursday`, font: { size: 14 }, fill: theme.muted })),
   )
   const r = ref({ ...node, id: o.id })
@@ -102,13 +102,13 @@ export function OrderCard(o: { id: string; number: string; customer: string; ite
 export function AppWindow(o: { id: string; title: string; width: number; height: number }, ...content: (Node | Ref)[]) {
   const dot = (fill: string) => rect({ width: 11, height: 11, radius: 5.5, fill })
   return ref({
-    ...column({ id: o.id, kind: 'rect', width: o.width, height: o.height, radius: 16, fill: '#fbfbfd', stroke: '#e3e5ec', strokeWidth: 1, shadow: { y: 24, blur: 60, color: '#0b1020', opacity: 0.16 }, clip: true },
-      row({ id: 'bar', kind: 'rect', width: 'fill', height: 40, pad: [0, 16, 0, 16], gap: 8, align: 'center', fill: '#f2f3f7' },
+    ...column({ id: o.id, kind: 'rect', width: o.width, height: o.height, radius: 16, fill: theme.pane, stroke: theme.frame, strokeWidth: 1, shadow: { y: 24, blur: 60, color: theme.shadow, opacity: 0.16 }, clip: true },
+      row({ id: 'bar', kind: 'rect', width: 'fill', height: 40, pad: [0, 16, 0, 16], gap: 8, align: 'center', fill: theme.chrome },
         dot('#ff5f57'), dot('#febc2e'), dot('#28c840'),
         group({ width: 'fill', height: 1 }),
-        text({ id: 'title', text: o.title, font: { size: 13, weight: 600 }, fill: '#5b5f73' }),
+        text({ id: 'title', text: o.title, font: { size: 13, weight: 600 }, fill: theme.chromeText }),
         group({ width: 'fill', height: 1 }), group({ width: 49, height: 1 })),
-      rect({ width: 'fill', height: 1, fill: '#e6e8ef' }),
+      rect({ width: 'fill', height: 1, fill: theme.divider }),
       ...content),
     id: o.id,
   })
@@ -118,8 +118,8 @@ export function AppWindow(o: { id: string; title: string; width: number; height:
 export function Phone(o: { id: string; width?: number; height?: number }, ...content: (Node | Ref)[]) {
   const w = o.width ?? 260, h = o.height ?? 520
   return ref({
-    ...column({ id: o.id, kind: 'rect', width: w, height: h, pad: 9, radius: 42, fill: '#17181f', shadow: { y: 24, blur: 60, color: '#0b1020', opacity: 0.22 } },
-      column({ id: 'screen', kind: 'rect', width: 'fill', height: h - 18, pad: [14, 12, 12, 12], gap: 10, radius: 33, fill: '#e4e8f3', clip: true },
+    ...column({ id: o.id, kind: 'rect', width: w, height: h, pad: 9, radius: 42, fill: theme.device, shadow: { y: 24, blur: 60, color: theme.shadow, opacity: 0.22 } },
+      column({ id: 'screen', kind: 'rect', width: 'fill', height: h - 18, pad: [14, 12, 12, 12], gap: 10, radius: 33, fill: theme.screen, clip: true },
         row({ width: 'fill', align: 'center', pad: [0, 10, 6, 10] },
           text({ text: '9:41', font: { size: 13, weight: 600 }, fill: theme.ink }),
           group({ width: 'fill', height: 1 }),
@@ -132,13 +132,13 @@ export function Phone(o: { id: string; width?: number; height?: number }, ...con
 /** A compact list row for an order (the card's "collection" representation). */
 export function ShipRow(o: { id: string; number: string; sub: string; hidden?: boolean; tint?: string }) {
   return ref({
-    ...row({ id: o.id, kind: 'rect', width: 'fill', pad: [10, 12, 10, 12], gap: 10, align: 'center', radius: 12, fill: '#ffffff', stroke: '#e6e8ef', strokeWidth: 1, hidden: o.hidden },
-      rect({ id: 'thumb', width: 30, height: 30, radius: 8, fill: o.tint ?? '#ffd9a8' }),
+    ...row({ id: o.id, kind: 'rect', width: 'fill', pad: [10, 12, 10, 12], gap: 10, align: 'center', radius: 12, fill: theme.surface, stroke: theme.divider, strokeWidth: 1, hidden: o.hidden },
+      rect({ id: 'thumb', width: 30, height: 30, radius: 8, fill: o.tint ?? theme.highlight }),
       column({ gap: 2 },
         text({ id: 'title', text: `Order ${o.number}`, font: { size: 14, weight: 600 }, fill: theme.ink }),
         text({ id: 'sub', text: o.sub, font: { size: 12 }, fill: theme.muted })),
       group({ width: 'fill', height: 1 }),
-      rect({ width: 8, height: 8, radius: 4, fill: '#1f9d55' })),
+      rect({ width: 8, height: 8, radius: 4, fill: theme.success })),
     id: o.id,
   })
 }
@@ -146,8 +146,8 @@ export function ShipRow(o: { id: string; number: string; sub: string; hidden?: b
 /** A phone notification (the order's "on the go" representation). */
 export function Notice(o: { id: string; title: string; body: string; hidden?: boolean; tint?: string }) {
   return ref({
-    ...row({ id: o.id, kind: 'rect', width: 'fill', pad: 12, gap: 10, align: 'center', radius: 18, fill: '#ffffff', hidden: o.hidden },
-      rect({ id: 'thumb', width: 36, height: 36, radius: 10, fill: o.tint ?? '#ffd9a8' }),
+    ...row({ id: o.id, kind: 'rect', width: 'fill', pad: 12, gap: 10, align: 'center', radius: 18, fill: theme.surface, hidden: o.hidden },
+      rect({ id: 'thumb', width: 36, height: 36, radius: 10, fill: o.tint ?? theme.highlight }),
       column({ gap: 3 },
         text({ id: 'title', text: o.title, font: { size: 13, weight: 600 }, fill: theme.ink }),
         text({ id: 'body', text: o.body, font: { size: 12 }, fill: theme.muted }))),

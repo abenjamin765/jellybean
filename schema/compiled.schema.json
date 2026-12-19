@@ -1,0 +1,579 @@
+{
+  "$ref": "#/definitions/Compiled",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "h": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "Color": {
+      "description": "Hex color, 'none', or a parameter placeholder.",
+      "pattern": "^(#[0-9a-fA-F]{3,8}|none|\\{\\{[\\w.-]+\\}\\})$",
+      "type": "string"
+    },
+    "Compiled": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "$ref": "#/definitions/Color"
+        },
+        "cues": {
+          "items": {
+            "$ref": "#/definitions/CueInfo"
+          },
+          "type": "array"
+        },
+        "cursor": {
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "start"
+          ],
+          "type": "object"
+        },
+        "diagnostics": {
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          },
+          "type": "array"
+        },
+        "direction": {
+          "$ref": "#/definitions/Direction",
+          "description": "The direction the timeline was compiled with (informational: tracks are already explicit)."
+        },
+        "duration": {
+          "$ref": "#/definitions/Ms"
+        },
+        "fonts": {
+          "items": {
+            "$ref": "#/definitions/Font"
+          },
+          "type": "array"
+        },
+        "fps": {
+          "type": "number"
+        },
+        "poster": {
+          "$ref": "#/definitions/Ms"
+        },
+        "scene": {
+          "$ref": "#/definitions/Resolved"
+        },
+        "size": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "tracks": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Track"
+          },
+          "type": "object"
+        },
+        "version": {
+          "const": 1,
+          "type": "number"
+        }
+      },
+      "required": [
+        "version",
+        "size",
+        "fps",
+        "duration",
+        "background",
+        "fonts",
+        "poster",
+        "scene",
+        "cursor",
+        "tracks",
+        "cues",
+        "diagnostics"
+      ],
+      "type": "object"
+    },
+    "CueInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "t0": {
+          "$ref": "#/definitions/Ms"
+        },
+        "t1": {
+          "$ref": "#/definitions/Ms"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "t0",
+        "t1"
+      ],
+      "type": "object"
+    },
+    "Diagnostic": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "Direction": {
+      "additionalProperties": false,
+      "properties": {
+        "ease": {
+          "$ref": "#/definitions/Ease",
+          "description": "Motion ease for cursor travel, drags, morphs and camera moves (default 'house')."
+        },
+        "hold": {
+          "$ref": "#/definitions/Ms",
+          "description": "Extra stillness after each click, state change, drag and typed run, so a viewer can read the result."
+        },
+        "name": {
+          "type": "string"
+        },
+        "reveal": {
+          "additionalProperties": false,
+          "description": "Defaults for reveal cues that don't say.",
+          "properties": {
+            "from": {
+              "enum": [
+                "below",
+                "fade",
+                "scale"
+              ],
+              "type": "string"
+            },
+            "stagger": {
+              "$ref": "#/definitions/Ms"
+            }
+          },
+          "type": "object"
+        },
+        "tempo": {
+          "description": "Multiplies every time in the production: durations, waits, staggers, typing, cursor travel.",
+          "type": "number"
+        },
+        "zoom": {
+          "description": "Multiplies camera fit zoom limits (default limit 2).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "Ease": {
+      "anyOf": [
+        {
+          "const": "linear",
+          "type": "string"
+        },
+        {
+          "const": "in",
+          "type": "string"
+        },
+        {
+          "const": "out",
+          "type": "string"
+        },
+        {
+          "const": "inOut",
+          "type": "string"
+        },
+        {
+          "const": "house",
+          "type": "string"
+        },
+        {
+          "const": "settle",
+          "type": "string"
+        },
+        {
+          "const": "trip",
+          "type": "string"
+        },
+        {
+          "const": "layout",
+          "type": "string"
+        },
+        {
+          "const": "step",
+          "type": "string"
+        },
+        {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      ]
+    },
+    "Font": {
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "pattern": "^[\\w -]+$",
+          "type": "string"
+        },
+        "src": {
+          "description": "Relative path to a bundled font file: no URLs, no absolute paths, no `..`.",
+          "pattern": "^(?![/\\\\])(?![a-zA-Z][\\w+.-]*:)(?!.*\\.\\.)[\\w./ -]+\\.(ttf|otf)$",
+          "type": "string"
+        },
+        "weight": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "family",
+        "weight",
+        "src"
+      ],
+      "type": "object"
+    },
+    "Ms": {
+      "type": "number"
+    },
+    "Pad": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      ]
+    },
+    "Resolved": {
+      "additionalProperties": false,
+      "description": "A node after layout: absolute stage-space box, full id, text metrics.",
+      "properties": {
+        "advances": {
+          "description": "Prefix advance (px) after each grapheme: advances[i] = width of the first i graphemes.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "baseline": {
+          "type": "number"
+        },
+        "box": {
+          "$ref": "#/definitions/Box"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/definitions/Resolved"
+          },
+          "type": "array"
+        },
+        "clip": {
+          "type": "boolean"
+        },
+        "d": {
+          "description": "SVG path data only.",
+          "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\\-\\s]*$",
+          "type": "string"
+        },
+        "fill": {
+          "$ref": "#/definitions/Color"
+        },
+        "font": {
+          "additionalProperties": false,
+          "properties": {
+            "family": {
+              "type": "string"
+            },
+            "lineHeight": {
+              "type": "number"
+            },
+            "size": {
+              "type": "number"
+            },
+            "weight": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "size"
+          ],
+          "type": "object"
+        },
+        "graphemes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hidden": {
+          "description": "Laid out (so it has a box) but takes no space and is not drawn. States toggle it.",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[\\w.-]+$",
+          "type": "string"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "shadow": {
+          "$ref": "#/definitions/Shadow"
+        },
+        "states": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/definitions/StateOverride"
+            },
+            "type": "object"
+          },
+          "description": "Overrides per named state, by part path ('' = this node): { focused: { field: { stroke: '#6d5dfc' } } }. Paint props animate as tracks; layout props (size, position, stack, hidden) trigger a relayout whose resolved boxes are interpolated.",
+          "type": "object"
+        },
+        "stroke": {
+          "$ref": "#/definitions/Color"
+        },
+        "strokeWidth": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "group",
+            "rect",
+            "text",
+            "path"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "box",
+        "children",
+        "id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "Segment": {
+      "additionalProperties": false,
+      "properties": {
+        "cue": {
+          "type": "string"
+        },
+        "ease": {
+          "$ref": "#/definitions/Ease"
+        },
+        "from": {
+          "$ref": "#/definitions/Value"
+        },
+        "t0": {
+          "$ref": "#/definitions/Ms"
+        },
+        "t1": {
+          "$ref": "#/definitions/Ms"
+        },
+        "to": {
+          "$ref": "#/definitions/Value"
+        }
+      },
+      "required": [
+        "t0",
+        "t1",
+        "to",
+        "ease",
+        "cue"
+      ],
+      "type": "object"
+    },
+    "Shadow": {
+      "additionalProperties": false,
+      "properties": {
+        "blur": {
+          "type": "number"
+        },
+        "color": {
+          "$ref": "#/definitions/Color"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "y",
+        "blur",
+        "color",
+        "opacity"
+      ],
+      "type": "object"
+    },
+    "StateOverride": {
+      "additionalProperties": false,
+      "properties": {
+        "fill": {
+          "$ref": "#/definitions/Color"
+        },
+        "height": {
+          "type": "number"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "layout": {
+          "additionalProperties": false,
+          "properties": {
+            "align": {
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
+            },
+            "dir": {
+              "enum": [
+                "row",
+                "column"
+              ],
+              "type": "string"
+            },
+            "gap": {
+              "type": "number"
+            },
+            "pad": {
+              "$ref": "#/definitions/Pad"
+            }
+          },
+          "type": "object"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "stroke": {
+          "$ref": "#/definitions/Color"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "const": "fill",
+              "type": "string"
+            }
+          ]
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Track": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "$ref": "#/definitions/Value"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/definitions/Segment"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "base",
+        "segments"
+      ],
+      "type": "object"
+    },
+    "Value": {
+      "type": [
+        "number",
+        "string"
+      ]
+    }
+  }
+}

@@ -1,5 +1,5 @@
 // ui-motion CLI.
-//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]
+//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]
 // Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png|.svg, video.mp4|.webp|.gif.
 // --width scales WebP/GIF (held in memory); --fps defaults to the production's (GIF: 25).
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { compile } from './compile'
+import { validateCompiled, validateSource } from './validate'
 import { evaluate } from './timeline'
 import { index } from './layout'
 import { renderAnimation, renderMP4, renderPNG, renderStandaloneSVG } from './export'
@@ -17,7 +18,7 @@ const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : (args[i + 1] ?? '') }
 const input = args[0]
 if (!input || input.startsWith('--')) {
-  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]')
+  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]')
   process.exit(2)
 }
 const baseDir = process.cwd()
@@ -27,7 +28,14 @@ mkdirSync(out, { recursive: true })
 const src = input.endsWith('.json')
   ? (JSON.parse(readFileSync(input, 'utf8')) as Source | Compiled)
   : ((await import(pathToFileURL(resolve(input)).href)).default as Source)
-const c: Compiled = 'tracks' in src ? src : compile(src, { baseDir })
+// JSON is untrusted: schema-check it before anything reads it
+if (input.endsWith('.json')) {
+  const bad = 'tracks' in src ? validateCompiled(src) : validateSource(src)
+  if (bad.length) { console.log(JSON.stringify({ diagnostics: bad }, null, 2)); process.exit(1) }
+}
+const params = flag('params') ? JSON.parse(flag('params')!.startsWith('{') ? flag('params')! : readFileSync(flag('params')!, 'utf8')) : undefined
+const c: Compiled = 'tracks' in src ? src : compile(src, { baseDir, params, direction: flag('direction') })
+if (!('tracks' in src)) writeFileSync(`${out}/source.json`, JSON.stringify(src)) // the portable, data-only form
 const report: Record<string, unknown> = { duration: c.duration, cues: c.cues.length, tracks: Object.keys(c.tracks).length, diagnostics: c.diagnostics }
 if (c.diagnostics.some((d) => d.level === 'error')) {
   console.log(JSON.stringify(report, null, 2))

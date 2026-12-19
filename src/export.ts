@@ -118,3 +118,23 @@ export async function renderAnimation(c: Compiled, file: string, baseDir: string
   const info = await out.toFile(file)
   return { file, format, width: W, height: H, frames: times.length, fps, durationMs: delay.reduce((a, b) => a + b, 0), bytes: info.size, totalMs: Math.round(performance.now() - t0) }
 }
+
+/** A contact sheet: one labelled cell per moment, by default the end of every cue (where each beat has landed). */
+export async function renderContactSheet(c: Compiled, file: string, baseDir: string, o: { at?: 'cues' | number; cols?: number; cellWidth?: number } = {}) {
+  const at = o.at ?? 'cues'
+  const moments = at === 'cues'
+    ? c.cues.filter((q, i, all) => all.findIndex((x) => x.t1 === q.t1) === i).map((q) => ({ t: Math.max(0, q.t1 - 1), label: `${q.action} ${q.target?.split('.').at(-1) ?? ''}` }))
+    : Array.from({ length: at }, (_, i) => ({ t: Math.round((i * c.duration) / Math.max(1, at - 1)), label: '' }))
+  const cw = o.cellWidth ?? 400, ch = Math.round((cw * c.size[1]) / c.size[0]), lh = 22, pad = 12
+  const cols = o.cols ?? Math.min(4, moments.length), rows = Math.ceil(moments.length / cols)
+  const W = cols * (cw + pad) + pad, H = rows * (ch + lh + pad) + pad
+  const { default: sharp } = await import('sharp')
+  const cells = moments.map((m, i) => ({ ...m, x: pad + (i % cols) * (cw + pad), y: pad + Math.floor(i / cols) * (ch + lh + pad) }))
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  const labels = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${cells.map((m) =>
+    `<text x="${m.x}" y="${m.y + ch + 16}" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#3a3f52"><tspan font-weight="bold">${(m.t / 1000).toFixed(2)}s</tspan>  ${esc(m.label)}</text>`).join('')}</svg>`
+  await sharp({ create: { width: W, height: H, channels: 3, background: '#f4f5f8' } })
+    .composite([...cells.map((m) => ({ input: renderPNG(c, m.t, baseDir, cw), left: m.x, top: m.y })), { input: Buffer.from(labels), left: 0, top: 0 }])
+    .png().toFile(file)
+  return { file, cells: cells.length, times: cells.map((m) => m.t) }
+}

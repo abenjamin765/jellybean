@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Rehearsal inspector</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; color: #1b1d29; background: #f4f5f8; display: grid; grid-template-columns: 1fr 300px; min-height: 100vh }
+  main { padding: 16px; min-width: 0 } aside { padding: 16px; border-left: 1px solid #e3e5ec; background: #fff; overflow: auto; max-height: 100vh }
+  header { display: flex; gap: 12px; align-items: center; margin-bottom: 10px } h1 { font-size: 15px; margin: 0; flex: 1 }
+  #stagewrap { position: relative; background: #fff; border-radius: 10px; box-shadow: 0 1px 8px #0001; overflow: hidden }
+  #overlay { position: absolute; inset: 0 0 auto 0; width: 100%; aspect-ratio: var(--ar); pointer-events: all }
+  .bound { fill: none; stroke: #2f80ed; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .55 } .bound.hover { opacity: 1; stroke-width: 2 } .bound.sel { stroke: #e5484d; opacity: 1; stroke-width: 2 }
+  .anchor { fill: #e5484d } .alabel { font: 10px system-ui; fill: #b42335; paint-order: stroke; stroke: #fff; stroke-width: 3 }
+  .frame { fill: none; stroke: #f2994a; stroke-width: 2.5; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke } .flabel { font: 12px system-ui; fill: #c76b12 }
+  .tip { font: 600 12px system-ui; fill: #1b1d29; paint-order: stroke; stroke: #fff; stroke-width: 4 }
+  #timeline { width: 100%; display: block; margin-top: 12px; background: #fff; border-radius: 8px; cursor: pointer }
+  .cue rect { fill: #e7e3ff; stroke: #b9b0ff } .cue.on rect { fill: #6d5dfc; stroke: #4b3fd1 } .cue text { font: 9px system-ui; fill: #3a3363; pointer-events: none } .cue.on text { fill: #fff }
+  .cue:focus-visible rect { stroke: #e5484d; stroke-width: 2 } .tick { font: 8px system-ui; fill: #8a8fa3 } #playhead { stroke: #e5484d; stroke-width: 2 }
+  h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8a8fa3; margin: 18px 0 6px } ul { margin: 0; padding: 0; list-style: none }
+  li { padding: 4px 0; border-bottom: 1px solid #f0f1f5 } li span { color: #8a8fa3 } li.error b { color: #c62828 } li.warning b { color: #a86a00 } li.ok { color: #8a8fa3 }
+  #diagnostics li[data-path]:not([data-path=""]) { cursor: pointer } label { display: block; padding: 3px 0 } #t { font-variant-numeric: tabular-nums; color: #5b5f73 }
+</style></head>
+<body id="inspector">
+<main>
+  <header><h1 id="title">Rehearsal inspector</h1><input type="file" id="file" accept=".json" aria-label="Open a production.json"></header>
+  <div id="stagewrap"><ui-production aria-label="Production preview"></ui-production><svg id="overlay" aria-hidden="true"></svg></div>
+  <svg id="timeline" role="group" aria-label="Cues on the timeline (click to seek)"></svg>
+</main>
+<aside>
+  <h2>Overlays</h2>
+  <label><input type="checkbox" id="o-bounds" checked> Prop bounds</label>
+  <label><input type="checkbox" id="o-anchors"> Named anchors</label>
+  <label><input type="checkbox" id="o-camera"> Camera frame (world view)</label>
+  <h2>At</h2><div id="t"></div>
+  <h2>Active cues</h2><ul id="active"></ul>
+  <h2>Selected</h2><div id="node"></div>
+  <h2>Diagnostics</h2><ul id="diagnostics"></ul>
+</aside>
+<script type="module" src="/src/inspector.ts"></script>
+</body>
+</html>

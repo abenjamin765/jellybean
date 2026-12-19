@@ -10,7 +10,8 @@
     "experiments": "node experiments/run.mjs",
     "export": "tsx src/cli.ts",
     "dev": "vite --open /player.html",
-    "schema": "ts-json-schema-generator --path src/model.ts --type Source --tsconfig tsconfig.json --no-type-check -o schema/source.schema.json && ts-json-schema-generator --path src/model.ts --type Compiled --tsconfig tsconfig.json --no-type-check -o schema/compiled.schema.json"
+    "schema": "ts-json-schema-generator --path src/model.ts --type Source --tsconfig tsconfig.json --no-type-check -o schema/source.schema.json && ts-json-schema-generator --path src/model.ts --type Compiled --tsconfig tsconfig.json --no-type-check -o schema/compiled.schema.json",
+    "rehearse": "vite --open '/inspector.html?src=/out/follow/production.json'"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

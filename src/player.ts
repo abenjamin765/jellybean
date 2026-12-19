@@ -130,6 +130,7 @@ export class UIProduction extends HTMLElement {
     this.#scrub.value = String(Math.round(this.#t))
     this.#scrub.setAttribute('aria-valuetext', fmt(this.#t))
     this.#time.textContent = `${fmt(this.#t)} / ${fmt(this.#c.duration)}`
+    this.dispatchEvent(new Event('timeupdate'))
   }
 
   #sync() {

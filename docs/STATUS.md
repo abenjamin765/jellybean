@@ -20,6 +20,8 @@ pnpm export examples/impossible.ts --mp4               # hero 04: the impossible
 pnpm export examples/impossible.ts --mp4 --fps 30 --out out/hero06 && \
   pnpm export examples/impossible.ts --webp --gif --fps 25 --width 640 --publish --title "The impossible interface" --out out/hero06
                                             # hero 06: out/hero06/index.html embeds the player and links MP4/WebP/GIF/PNG (serve the folder statically)
+pnpm rehearse                               # Phase 6 inspector on out/follow (export it first); any production: /inspector.html?src=/out/<name>/production.json
+pnpm export examples/follow.ts --sheet cues # contact sheet: one labelled frame per cue end (or --sheet 12 for evenly spaced)
 pnpm schema                                 # regenerate schema/*.schema.json from src/model.ts
 pnpm dev                                    # player at http://localhost:5173/player.html (run the export first)
 pnpm experiments                            # Phase 0 rendering spike → experiments/out/results.json
@@ -116,6 +118,16 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
   embed page (`<ui-production>`), a 9 KB bundled player, the fonts, and download links for every format exported
   from the same source.
 
+**Phase 6: rehearsal inspector** (branch `rehearsal`, off `export-pipeline`). Read-only, not an editor.
+- `inspector.html` + `src/inspector.ts`: the real `<ui-production>` player (preview + scrubber) with an SVG
+  overlay; a timeline with every cue as a marker (overlapping cues stack in lanes; click/Enter seeks to the
+  cue's start; active cues highlight); toggleable overlays for prop bounds, named anchors, and the camera frame
+  (shown in a camera-free "world view" so you see what the camera is looking at); hover/click selects a node
+  (box, opacity, states); active cues at t; the diagnostics list. Load by `?src=` or by picking a file.
+- The player now fires `timeupdate` (public API, also useful for host pages).
+- `--sheet cues|N`: a contact sheet PNG, one cell per distinct cue end (where each beat has landed) or N
+  evenly spaced moments, labelled with time and cue.
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
@@ -134,6 +146,8 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 | Cursor visibility, multi-target camera | `test/gaps.test.ts`: opacity 0 → fade → 1 → 0, cursor absent from SVG while hidden; union framing; re-framing after a layout change; reset stops following; overlapping camera cues still conflict |
 | Hero 01 / 04 | `test/heroes.test.ts`: zero diagnostics; six morphs in flight together; end states (parts shown, blocks gone, window centred, values typed, bars grown; word, button, card each became their destination; the widget lands outside the window and was lifted above the clip in flight) |
 | Hero 06: player = PNG = MP4 = WebP = GIF at the same instant | `test/publish.test.ts`: published folder self-contained; Chromium loads `index.html`, seeks to 6200 ms; SSIM vs the PNG: player 0.9945, MP4 0.9942, WebP 1.0, GIF 0.9995; a frame 400 ms later scores lower (the check can fail). Also opened in the in-app browser: the page plays, seeks and lists all four downloads. |
+| Phase 6 inspector | `test/rehearsal.test.ts`: lane packing never overlaps; named-node listing excludes word splits/wrappers; world view has no camera tracks; in Chromium: one marker per cue, clicking a morph marker seeks to its start and lists it as active, bounds/anchors toggle, the camera frame appears in world view, clicking a node's box on the stage selects it, zero page errors. Also driven by hand in the in-app browser on follow.ts. |
+| Contact sheet | same file: one cell per distinct cue end; grid width; evenly spaced mode spans 0…duration |
 | Camera hand-off | `test/gaps.test.ts`: fit + relayout at the same instant, both orders and a fit shorter than the relayout: no diagnostics, lands on the new target, no jump, deterministic; failed before the fix |
 | Shadow region change is invisible | frames 5000/7500/9500 identical to before; frame 3000 SSIM 0.99998 (PSNR 73 dB) |
 | H01 click aims at a named part after it moves/resizes | test "H01…" (two layouts, cursor lands on each field center) |

@@ -11,6 +11,8 @@ export interface Measurer {
   advances(graphemes: string[], font: FontSpec): number[]
   /** Ascent and descent in px (descent positive). */
   vmetrics(font: FontSpec): { ascent: number; descent: number }
+  /** Glyph outlines of a run as an SVG path in px, origin at the baseline start (same shaping as `advances`). */
+  outline(text: string, font: FontSpec): string
 }
 
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
@@ -33,6 +35,18 @@ export function createMeasurer(fonts: Font[], baseDir: string): Measurer {
       // Re-layout each prefix so kerning/ligatures at the boundary match the full run.
       for (let i = 1; i <= gs.length; i++) out.push(face.layout(gs.slice(0, i).join('')).advanceWidth * k)
       return out
+    },
+    outline(text, spec) {
+      const face = pick(spec)
+      const k = spec.size / face.unitsPerEm
+      const run = face.layout(text)
+      let x = 0, d = ''
+      run.glyphs.forEach((g, i) => {
+        const p = run.positions[i]
+        d += (g.path as any).scale(k, -k).translate((x + p.xOffset) * k, -p.yOffset * k).toSVG()
+        x += p.xAdvance
+      })
+      return d
     },
     vmetrics(spec) {
       const face = pick(spec)

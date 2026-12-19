@@ -7,10 +7,11 @@ import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { evaluate } from './timeline'
 import { renderSVG } from './render-svg'
+import { createMeasurer } from './text'
 import type { Compiled } from './model'
 
-const resvgOpts = (c: Compiled, baseDir: string) => ({ font: { fontFiles: c.fonts.map((f) => resolve(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0]?.family }, fitTo: { mode: 'original' as const } })
-const rasterize = (c: Compiled, svg: string, baseDir: string) => new Resvg(svg, resvgOpts(c, baseDir)).render()
+const resvgOpts = (c: Compiled, baseDir: string, width?: number) => ({ font: { fontFiles: c.fonts.map((f) => resolve(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0]?.family }, fitTo: width ? { mode: 'width' as const, value: width } : { mode: 'original' as const } })
+const rasterize = (c: Compiled, svg: string, baseDir: string, width?: number) => new Resvg(svg, resvgOpts(c, baseDir, width)).render()
 
 export const frameTimes = (c: Compiled, fps = c.fps) => Array.from({ length: Math.floor((c.duration * fps) / 1000) + 1 }, (_, i) => (i * 1000) / fps)
 
@@ -25,10 +26,10 @@ parentPort.on('message', ({ i, svg }) => { const px = new Resvg(svg, workerData.
 export const defaultWorkers = () => Math.max(1, availableParallelism() - 1)
 
 /** Rasterize frames (in parallel when workers > 1) and hand RGBA pixels to `sink` strictly in frame order. Output is identical to serial: same SVG, same resvg, same options. */
-export async function eachFrame(c: Compiled, times: number[], baseDir: string, workers = defaultWorkers(), sink: (px: Buffer, i: number) => Promise<void> | void) {
+export async function eachFrame(c: Compiled, times: number[], baseDir: string, workers = defaultWorkers(), sink: (px: Buffer, i: number) => Promise<void> | void, width?: number) {
   const svg = (i: number) => renderSVG(c, evaluate(c, times[i]))
-  if (workers <= 1) { for (let i = 0; i < times.length; i++) await sink(rasterize(c, svg(i), baseDir).pixels, i); return }
-  const opts = resvgOpts(c, baseDir)
+  if (workers <= 1) { for (let i = 0; i < times.length; i++) await sink(rasterize(c, svg(i), baseDir, width).pixels, i); return }
+  const opts = resvgOpts(c, baseDir, width)
   const pool = Array.from({ length: Math.min(workers, times.length) }, () => new Worker(WORKER, { eval: true, workerData: { resvg: createRequire(import.meta.url).resolve('@resvg/resvg-js'), opts } }))
   const ready = new Map<number, Buffer>(), idle: Worker[] = [], window = 3 * pool.length
   let next = 0, out = 0, sinking = false
@@ -53,6 +54,16 @@ export async function eachFrame(c: Compiled, times: number[], baseDir: string, w
   } finally { await Promise.all(pool.map((w) => w.terminate())) }
 }
 
+const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+
+/** A self-contained SVG frame: same as the player's frame, with text outlined from the production's fonts so it renders identically without them installed. */
+export function renderStandaloneSVG(c: Compiled, t: number, baseDir: string): string {
+  const m = createMeasurer(c.fonts, baseDir)
+  return renderSVG(c, evaluate(c, t)).replace(
+    /<text x="([^"]+)" y="([^"]+)" font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)" (.*?) xml:space="preserve">(.*?)<\/text>/g,
+    (_, x, y, family, size, weight, attrs, text) => `<path transform="translate(${x} ${y})" d="${m.outline(unesc(text), { family, size: +size, weight: +weight })}" ${attrs}/>`)
+}
+
 export interface VideoReport { file: string; frames: number; fps: number; durationMs: number; msPerFrame: number; totalMs: number }
 
 /** H.264 MP4 (yuv420p, faststart): plays in browsers, PowerPoint, Keynote, Google Slides. */
@@ -74,4 +85,31 @@ export async function renderMP4(c: Compiled, file: string, baseDir: string, opts
   await done
   const totalMs = performance.now() - t0
   return { file, frames: times.length, fps, durationMs: c.duration, msPerFrame: +(totalMs / times.length).toFixed(1), totalMs: Math.round(totalMs) }
+}
+
+export interface AnimationReport { file: string; format: 'webp' | 'gif'; width: number; height: number; frames: number; fps: number; durationMs: number; bytes: number; totalMs: number }
+
+/** Frame delays whose running sum tracks real time at the format's clock (GIF counts in 10 ms ticks), so a 30 fps GIF does not drift. */
+export const frameDelays = (n: number, fps: number, tick: number) =>
+  Array.from({ length: n }, (_, i) => tick * (Math.round(((i + 1) * 1000) / fps / tick) - Math.round((i * 1000) / fps / tick)))
+
+/** Looping animated WebP or GIF (sharp / libvips: libwebp, cgif + libimagequant). Frames are held in memory: use width/fps to size it.
+ *  WebP is lossless unless `quality` is set: lossy animated WebP streaks flat UI (mean error 2.4/255, visible ghosting) for ~25 % fewer bytes. */
+export async function renderAnimation(c: Compiled, file: string, baseDir: string, opts: { format: 'webp' | 'gif'; fps?: number; width?: number; workers?: number; quality?: number; onFrame?: (i: number, n: number) => void }): Promise<AnimationReport> {
+  const { format } = opts
+  const fps = opts.fps ?? (format === 'gif' ? Math.min(c.fps, 25) : c.fps)
+  if (format === 'gif' && fps > 50) throw new Error('GIF cannot play faster than 50 fps (browsers clamp shorter delays); use --fps ≤ 50')
+  const W = Math.round(opts.width ?? c.size[0]), H = Math.round((W * c.size[1]) / c.size[0])
+  const times = frameTimes(c, fps)
+  const frameBytes = W * H * 4
+  if (frameBytes * times.length > 2 ** 31) throw new Error(`${times.length} frames at ${W}×${H} need ${(frameBytes * times.length / 2 ** 30).toFixed(1)} GB in memory; lower --width or --fps`)
+  const all = Buffer.allocUnsafe(frameBytes * times.length)
+  const t0 = performance.now()
+  await eachFrame(c, times, baseDir, opts.workers, (px, i) => { px.copy(all, i * frameBytes); opts.onFrame?.(i, times.length) }, W === c.size[0] ? undefined : W)
+  const { default: sharp } = await import('sharp')
+  const delay = frameDelays(times.length, fps, format === 'gif' ? 10 : 1)
+  const img = sharp(all, { raw: { width: W, height: H * times.length, channels: 4, pageHeight: H }, limitInputPixels: false })
+  const out = format === 'gif' ? img.gif({ loop: 0, delay, effort: 7 }) : img.webp({ loop: 0, delay, effort: 4, ...(opts.quality ? { quality: opts.quality } : { lossless: true }) })
+  const info = await out.toFile(file)
+  return { file, format, width: W, height: H, frames: times.length, fps, durationMs: delay.reduce((a, b) => a + b, 0), bytes: info.size, totalMs: Math.round(performance.now() - t0) }
 }

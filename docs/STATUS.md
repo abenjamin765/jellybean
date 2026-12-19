@@ -6,9 +6,10 @@ _Last updated 2026-12-19 · branch `export-pipeline` (off `morph` ← `state-lay
 
 ```bash
 pnpm install
-pnpm test                                   # 36 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player
+pnpm test                                   # 39 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player
 pnpm export examples/search.ts --mp4 --png 4200 --inspect 4200
 pnpm export examples/order.ts --mp4 --inspect 3300     # order card states → out/order/video.mp4
+pnpm export examples/follow.ts --webp --gif --width 640 --png 9000 --svg 9000   # animated WebP/GIF + static frames
 pnpm export examples/follow.ts --mp4                   # H03 "Follow the object" → out/follow/video.mp4 (~30 s on 9 workers; --workers n, 1 = serial)
                                             # → out/search/{production.json, poster.png, frame-4200.png, video.mp4} + JSON report
 pnpm dev                                    # player at http://localhost:5173/player.html (run the export first)
@@ -58,6 +59,15 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
   (3 × workers). Used by MP4 export; `--workers n` on the CLI.
 - Shadow filter region is now in user space, sized to the blur reach (1.5 × blur) instead of ±50 % of the box.
 
+**Phase 5 export formats** (branch `export-pipeline`)
+- `--webp` / `--gif` (`renderAnimation`): looping animated WebP (lossless by default) and GIF via `sharp`
+  (prebuilt libvips with libwebp, cgif and libimagequant; free npm dev dependency, no system install). Same
+  parallel rasterizer; `--width` scales by re-rendering the vector frame, not by resampling pixels.
+- Frame delays are computed on the format's clock (1 ms WebP, 10 ms GIF) from the running total, so a 30 fps GIF
+  alternates 30/40 ms and never drifts. GIF defaults to 25 fps and refuses > 50 fps (browsers clamp it).
+- `--svg ms,…` (`renderStandaloneSVG`): self-contained SVG frames with text outlined from the production's own fonts
+  (same fontkit shaping as layout), so they render identically with no fonts installed. `--png` unchanged.
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
@@ -66,6 +76,9 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 | Same source compiles byte-identically | test "compiling twice…" |
 | Parallel export = serial export, byte for byte | `test/export.test.ts` "parallel export…": per-frame RGBA hashes across follow.ts (1 vs 4 workers) and MP4 sha (1 vs 6). Full follow.ts MP4 sha identical at 1, 4 and 9 workers (`22c48b52f636…`). A mutated pool (reversed pixels) fails the test. |
 | follow.ts export (783 frames, 1280×720) | before: 237 ms/frame, 186 s serial. Tighter shadow region: 178 ms/frame, 139 s serial. 9 workers: 28–33 s (≈4.5× over the new serial, ≈6× over before). Runs are noisy on a shared machine (4 workers 36 s, 8 workers 41 s in one run). |
+| Animated WebP/GIF: size, frames, timing, loop | `test/export.test.ts`: libvips read-back of width, page height, loop 0, delay sum = reported duration (within one tick of frames × 1/fps); last page equals the directly rasterized final frame (WebP error < 0.01/255, GIF < 3/255). follow.ts at 640 px: WebP 783 frames @60 fps → 3.1 MB, 14 s; GIF 326 frames @25 fps → 2.5 MB, 12 s; both 13.04–13.05 s long. Identical consecutive frames are merged by the encoders (585 / 252 stored frames). Mid-animation frames decoded in Chromium (WebCodecs ImageDecoder) look clean. |
+| Lossy animated WebP is not good enough for UI | q90 lossy streaks flat areas (mean error 2.36/255, worst 5.25, visible in Chromium); near-lossless 0.34; lossless 0 at +30 % bytes → lossless is the default |
+| Standalone SVG frames | test: no `<text>` left; rendered with no fonts it matches the font-backed PNG (mean error < 0.05/255); follow frames SSIM 0.99998 |
 | Shadow region change is invisible | frames 5000/7500/9500 identical to before; frame 3000 SSIM 0.99998 (PSNR 73 dB) |
 | H01 click aims at a named part after it moves/resizes | test "H01…" (two layouts, cursor lands on each field center) |
 | H05 inspect any moment | `pnpm export … --inspect 4200` prints active cues, camera, cursor, bounds |
@@ -117,7 +130,8 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 - Cursor targets the layout box at rest; a target mid-animation (e.g. sliding in) is aimed at its final place.
 - Camera zoom interpolates linearly in scale (fine ≤2×; use log-space for big zooms); no edge clamping.
 - 60 fps playback not yet measured on a documented machine (the in-app browser pane throttled rAF to 30 Hz). `evaluate+renderSVG+innerHTML` ≈ 0.1 ms per call measured in-page, excluding paint.
-- Animated WebP: local Homebrew ffmpeg lacks `libwebp_anim`.
+- WebP/GIF hold every frame in memory (refuses > 2 GB; use `--width`/`--fps`). GIF palettes are per frame, so long
+  gradients may dither. Standalone SVG frames are bigger than the player's (outlined text, ~75 KB at 720p).
 - Text: bundled Inter only; no fallback fonts, no multi-line wrapping, no bidi/CJK testing.
 - Player redraws via `innerHTML` each frame (fine at ~40 nodes; patch attributes if scenes grow).
 
@@ -126,5 +140,5 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
 1. Phase 2 hardening: JSON Schema for Source/Compiled + Ajv validation in CLI and player; reverse-seek property tests over random productions.
 2. `image` node; explicit z-order; height-aware morph content.
 3. More props (button, toast, list, card) and `drag`; direction presets compiled to explicit cues (R11).
-4. GIF/WebP encoders; contact sheet CLI.
+4. Contact sheet CLI.
 5. Two more reference productions (commercial, looping) to test reuse and the 50 % claim.

@@ -8,7 +8,11 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { chromium, type Browser } from 'playwright'
 import { assertValid, compile } from '../src/compile'
-import { eachFrame, frameTimes, renderMP4, renderPNG } from '../src/export'
+import { eachFrame, frameDelays, frameTimes, renderAnimation, renderMP4, renderPNG, renderStandaloneSVG } from '../src/export'
+import { Resvg } from '@resvg/resvg-js'
+import sharp from 'sharp'
+import { renderSVG } from '../src/render-svg'
+import { evaluate } from '../src/timeline'
 import { column, production, reveal } from '../src/author'
 import { Headline, INTER } from '../src/props'
 import search from '../examples/search'
@@ -36,6 +40,41 @@ describe('export', () => {
     await renderMP4(c, a, baseDir, { fps: 10, workers: 1 }); await renderMP4(c, b, baseDir, { fps: 10, workers: 6 })
     expect(sha(readFileSync(b))).toBe(sha(readFileSync(a)))
   }, 120_000)
+  it('frame delays track real time at the format clock', () => {
+    const d = frameDelays(91, 30, 10) // GIF ticks are 10 ms; 30 fps = 33.3 ms
+    expect(new Set(d)).toEqual(new Set([30, 40]))
+    expect(d.reduce((a, b) => a + b, 0)).toBe(3030) // 91 frames × 33.3 ms, rounded to the tick
+  })
+  it('animated WebP (lossless, exact) and GIF: size, frames, timing, loop', async () => {
+    const h = Headline({ id: 'h', text: 'Hello.' })
+    const p = assertValid(compile(production({ size: [320, 180], fps: 30, fonts: INTER, tail: 200, script: reveal(h, { by: 'word' }), stage: column({ align: 'center', pad: 40 }, h) }), { baseDir }))
+    for (const format of ['webp', 'gif'] as const) {
+      const file = join(tmp, `small.${format}`)
+      const r = await renderAnimation(p, file, baseDir, { format, width: 160, workers: 2 })
+      const m = await sharp(file, { animated: true }).metadata()
+      expect([m.format, m.width, m.pageHeight, m.loop]).toEqual([format, 160, 90, 0])
+      expect(r.frames).toBe(frameTimes(p, r.fps).length)
+      expect(m.pages).toBeLessThanOrEqual(r.frames) // identical consecutive frames merge into one longer frame
+      expect(m.delay!.reduce((a, b) => a + b, 0)).toBe(r.durationMs)
+      expect(Math.abs(r.durationMs - r.frames * (1000 / r.fps))).toBeLessThanOrEqual(10)
+      // last page = final frame of the production, rasterized directly
+      const last = await sharp(file, { page: m.pages! - 1 }).ensureAlpha().raw().toBuffer()
+      const want = new Resvg(renderSVG(p, evaluate(p, frameTimes(p, r.fps).at(-1)!)), { font: { fontFiles: p.fonts.map((f) => join(baseDir, f.src)), loadSystemFonts: false }, fitTo: { mode: 'width', value: 160 } }).render().pixels
+      let err = 0
+      for (let i = 0; i < want.length; i++) if (i % 4 !== 3) err += Math.abs(last[i] - want[i])
+      err /= (want.length * 3) / 4
+      expect(err).toBeLessThan(format === 'webp' ? 0.01 : 3)
+    }
+  })
+  it('standalone SVG frames need no fonts and match the PNG', () => {
+    const svg = renderStandaloneSVG(c, 4200, baseDir)
+    expect(svg).not.toContain('<text')
+    const a = new Resvg(svg, { font: { loadSystemFonts: false } }).render().pixels
+    const b = new Resvg(renderSVG(c, evaluate(c, 4200)), { font: { fontFiles: c.fonts.map((f) => join(baseDir, f.src)), loadSystemFonts: false } }).render().pixels
+    let err = 0
+    for (let i = 0; i < a.length; i++) err += Math.abs(a[i] - b[i])
+    expect(err / a.length).toBeLessThan(0.05)
+  })
   it('encodes an H.264 yuv420p MP4 with exactly the expected frames', async () => {
     const h = Headline({ id: 'h', text: 'Hello.' })
     const small = assertValid(compile(production({ size: [320, 180], fps: 30, fonts: INTER, tail: 200, script: reveal(h, { by: 'word' }), stage: column({ align: 'center', pad: 40 }, h) }), { baseDir }))

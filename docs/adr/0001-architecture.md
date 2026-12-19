@@ -150,3 +150,15 @@ be at rest (not itself mid-transition).
   Sizing the filter region to the blur reach instead of ±50 % of the box cut ~21 % with no visible change. A
   layered-rect approximation was measured and rejected (≤20 % faster, SSIM ≥ 0.995 but not identical).
 - **Rejected:** child processes (more startup and IPC for no gain), Chromium-based capture (slower, not offline).
+
+## Addendum (2026-12-19) — animated WebP / GIF and standalone SVG
+
+- **Encoder:** `sharp` (prebuilt libvips 8.18 with libwebp 1.6, cgif, libimagequant), an npm dev dependency with
+  no system install and no cost. Homebrew ffmpeg has no WebP encoder at all; its GIF path needs a two-pass palette
+  graph. One encoder for both formats keeps one code path.
+- **WebP is lossless by default.** Lossy q90 visibly streaks flat UI areas between frames (measured mean error
+  2.36/255; seen in Chromium's own decoder), lossless costs ~30 % more bytes.
+- **Timing:** delays are derived from the running total on each format's clock, so total duration is exact to one
+  tick; encoders merge identical consecutive frames without changing timing.
+- **Standalone SVG:** text is outlined with fontkit (the layout measurer's shaping) instead of embedding fonts
+  (~2.7 MB of TTF per frame) or relying on installed fonts.

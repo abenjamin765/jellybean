@@ -1,6 +1,7 @@
 // ui-motion CLI.
-//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--mp4] [--inspect ms] [--fps n] [--workers n]
-// Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png, video.mp4.
+//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]
+// Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png|.svg, video.mp4|.webp|.gif.
+// --width scales WebP/GIF (held in memory); --fps defaults to the production's (GIF: 25).
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
@@ -8,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { compile } from './compile'
 import { evaluate } from './timeline'
 import { index } from './layout'
-import { renderMP4, renderPNG } from './export'
+import { renderAnimation, renderMP4, renderPNG, renderStandaloneSVG } from './export'
 import { boxAt } from './render-svg'
 import type { Compiled, Source } from './model'
 
@@ -16,7 +17,7 @@ const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : (args[i + 1] ?? '') }
 const input = args[0]
 if (!input || input.startsWith('--')) {
-  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--mp4] [--inspect ms] [--fps n] [--workers n]')
+  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--svg ms,…] [--mp4] [--webp] [--gif] [--width px] [--inspect ms] [--fps n] [--workers n]')
   process.exit(2)
 }
 const baseDir = process.cwd()
@@ -41,6 +42,11 @@ for (const ms of (flag('png') ?? '').split(',').filter(Boolean).map(Number)) {
   writeFileSync(f, renderPNG(c, ms, baseDir))
   ;(report.files as string[]).push(f)
 }
+for (const ms of (flag('svg') ?? '').split(',').filter(Boolean).map(Number)) {
+  const f = `${out}/frame-${ms}.svg`
+  writeFileSync(f, renderStandaloneSVG(c, ms, baseDir))
+  ;(report.files as string[]).push(f)
+}
 const at = flag('inspect')
 if (at !== undefined) {
   const frame = evaluate(c, Number(at))
@@ -53,10 +59,16 @@ if (at !== undefined) {
     bounds: Object.fromEntries([...nodes].filter(([id]) => !id.includes('_')).map(([id, n]) => [id, boxAt(n, frame.values)])), // in effect at t
   }
 }
+const fps = flag('fps') ? Number(flag('fps')) : undefined
+const workers = flag('workers') ? Number(flag('workers')) : undefined
+const progress = (i: number, n: number) => i % 30 === 0 && process.stderr.write(`\rframe ${i}/${n}`)
 if (args.includes('--mp4')) {
-  const fps = flag('fps') ? Number(flag('fps')) : undefined
-  const workers = flag('workers') ? Number(flag('workers')) : undefined
-  report.mp4 = await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, onFrame: (i, n) => i % 30 === 0 && process.stderr.write(`\rframe ${i}/${n}`) })
+  report.mp4 = await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, onFrame: progress })
+  process.stderr.write('\n')
+}
+for (const format of ['webp', 'gif'] as const) {
+  if (!args.includes(`--${format}`)) continue
+  report[format] = await renderAnimation(c, `${out}/video.${format}`, baseDir, { format, fps, workers, width: flag('width') ? Number(flag('width')) : undefined, onFrame: progress })
   process.stderr.write('\n')
 }
 console.log(JSON.stringify(report, null, 2))

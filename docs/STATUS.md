@@ -17,6 +17,7 @@ pnpm export out/follow/source.json --params '{"accent":"#e5484d"}' --png 5000   
 pnpm export examples/follow.ts --png 5000 --width 1920 # same-aspect output size change (PNG/MP4/WebP/GIF)
 pnpm export examples/assemble.ts --mp4                 # hero 01: the interface assembles itself
 pnpm export examples/impossible.ts --mp4               # hero 04: the impossible interface
+pnpm export examples/impossible-depth.ts --mp4 --depth # WebGL depth cut (spike, ADR 0002): layers + orbiting camera, ~3 min
 pnpm export examples/impossible.ts --mp4 --fps 30 --out out/hero06 && \
   pnpm export examples/impossible.ts --webp --gif --fps 25 --width 640 --publish --title "The impossible interface" --out out/hero06
                                             # hero 06: out/hero06/index.html embeds the player and links MP4/WebP/GIF/PNG (serve the folder statically)
@@ -32,6 +33,13 @@ pnpm typecheck
 Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned `playwright@1.64.0` → chromium-1248).
 
 ## Completed
+
+- **WebGL depth spike (branch `webgl-spike`, ADR 0002).** Opt-in renderer over the same `evaluate()`.
+  - Vocabulary: node `z`, `camera.orbit({ yaw, pitch })`. SVG ignores both (tested).
+  - Planes are `renderSVG` passes, rasterized by resvg (wasm in the browser), composited by three.js. Export runs in headless Chromium + SwiftShader.
+  - Evidence: repeat export 40/40 byte-identical; flat GL vs SVG SSIM 0.9998 (0.996 mid-zoom); Metal vs SwiftShader 0.9999.
+  - Cost: export 205 vs 11.6 ms/frame (SVG); playback 18.5 vs 57 fps on M1 Max (stutters when layer content changes).
+  - Output: `examples/impossible-depth.ts`, `docs/impossible-depth-sheet.png`. Recommendation: opt-in cinematic backend, not the main renderer.
 
 **Phase 0**
 - Read the brief; studied Stageshow at source level (kit `act.ts`, `clock.ts`, `measure.ts`, `Camera.tsx`) plus Remotion, Motion Canvas, Theatre.js, GSAP, Lottie, Rive, R3F → `docs/adr/0001-architecture.md`.
@@ -244,6 +252,10 @@ Honest reading: story code is 56 % smaller; counting the props we had to write f
   gradients may dither. Standalone SVG frames are bigger than the player's (outlined text, ~75 KB at 720p).
 - Text: no fallback chain (a `missing-glyph` warning instead), no hyphenation or break-anywhere, no bidi/CJK testing. Font weight changes are steps (static files). Wrapped text breaks lines with the base weight's advances, so a state that changes weight on wrapped text may break slightly differently from Chrome.
 - Player redraws via `innerHTML` each frame (fine at ~40 nodes; patch attributes if scenes grow).
+
+- WebGL depth (spike): playback stutters when content inside a layer animates (whole-layer re-rasterize in
+  resvg-wasm on the main thread); export needs Chromium + SwiftShader for byte-identical output; text under steep
+  orbit (> ~45°) softens without mipmaps. See ADR 0002 for the graduation path.
 
 ## Next steps
 

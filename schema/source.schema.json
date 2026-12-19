@@ -355,9 +355,15 @@
             "pad": {
               "type": "number"
             },
+            "pitch": {
+              "type": "number"
+            },
             "reset": {
               "const": true,
               "type": "boolean"
+            },
+            "yaw": {
+              "type": "number"
             }
           },
           "required": [
@@ -716,6 +722,10 @@
           "type": "number"
         },
         "y": {
+          "type": "number"
+        },
+        "z": {
+          "description": "Depth (px toward the viewer) for the WebGL renderer: the node and its subtree become a layer that separates from the scene; animate it with `set(t, 'z', …)`. The SVG renderer draws it flat (ignores z).",
           "type": "number"
         }
       },

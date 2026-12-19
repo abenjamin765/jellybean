@@ -60,7 +60,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const tracks: Record<string, Track> = {}
   const cues: CueInfo[] = []
   const baseOf = (id: string, prop: string): Value => {
-    if (id === 'camera') return prop === 'zoom' ? 1 : prop === 'cx' ? W / 2 : H / 2
+    if (id === 'camera') return prop === 'zoom' ? 1 : prop === 'cx' ? W / 2 : prop === 'yaw' || prop === 'pitch' ? 0 : H / 2
     if (id === 'cursor') return prop === 'x' ? start[0] : prop === 'y' ? start[1] : prop === 'opacity' ? 1 : 0
     const n = nodes.get(id)!
     if (prop === 'opacity') return n.opacity ?? 1
@@ -72,6 +72,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if (prop === 'vis') return n.hidden ? 0 : 1
     if (prop === 'so' || prop === 'co' || prop === 'cs') return 1
     if (prop === 'lift') return 0
+    if (prop === 'z') return n.z ?? 0
     if (prop in BOX) return n.box[BOX[prop as keyof typeof BOX]]
     return 0 // tx, ty
   }
@@ -486,6 +487,10 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
       }
       case 'camera': {
         const d = cue.duration ?? 1100
+        // orbit (WebGL depth): yaw/pitch alongside a fit, on their own, or back to 0 on reset (if ever orbited)
+        const orbit = { yaw: cue.yaw ?? (cue.reset && tracks['camera:yaw'] ? 0 : undefined), pitch: cue.pitch ?? (cue.reset && tracks['camera:pitch'] ? 0 : undefined) }
+        for (const [prop, to] of Object.entries(orbit)) if (to !== undefined) write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id)
+        if (!cue.fit && !cue.reset) return t + d
         let view = { cx: W / 2, cy: H / 2, zoom: 1 }
         follow = undefined
         if (cue.fit) {

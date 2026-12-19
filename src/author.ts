@@ -54,6 +54,8 @@ export const cursor = {
 export const camera = {
   fit: (t: Targetish | Targetish[], o: { pad?: number; maxZoom?: number; area?: [number, number, number, number] | Targetish; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o, area: o.area === undefined || Array.isArray(o.area) ? o.area as [number, number, number, number] | undefined : tid(o.area) }),
   reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
+  /** WebGL depth: turn the camera around what it frames (degrees). Flat (no effect) in the SVG renderer. */
+  orbit: (o: { yaw?: number; pitch?: number; duration?: number; ease?: Ease }): Cue => ({ action: 'camera', ...o }),
 }
 
 /** A production. Theme tokens (`theme.*` in props) are declared as color parameters with the default theme. */

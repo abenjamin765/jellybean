@@ -26,14 +26,16 @@ const pricing = column({ id: 'pricing', kind: 'rect', width: 'fill', pad: 18, ga
   label('title', 'Choose a plan', 18, 700, theme.ink),
   row({ width: 'fill', gap: 12 }, plan('free', 'Starter', '$0', ['3 projects', 'Community help']), plan('pro', 'Pro', '$12', ['Unlimited projects', 'Priority help'], true)))
 
-const win = AppWindow({ id: 'app', title: 'Workspace', width: 620, height: 400 },
+export const win = AppWindow({ id: 'app', title: 'Workspace', width: 620, height: 400 },
   column({ id: 'main', width: 'fill', pad: 18, gap: 14, states: { plans: { home: { hidden: true } } } }, command, home, pricing, footer))
-const widget = plan('widget', 'Pro', '$12', ['Unlimited projects', 'Priority help'], true, { hidden: true, width: 200 })
-const headline = Headline({ id: 'headline', text: 'Make every click faster.', size: 40 })
+export const widget = plan('widget', 'Pro', '$12', ['Unlimited projects', 'Priority help'], true, { hidden: true, width: 200 })
+export const headline = Headline({ id: 'headline', text: 'Make every click faster.', size: 40 })
+
+export const stage = column({ align: 'center', gap: 30, pad: [48, 0, 0, 0] }, headline, row({ id: 'desk', gap: 40, align: 'center' }, win, widget))
 
 export default production({
   size: [1280, 720], fps: 60, background: theme.canvas, fonts: INTER, tail: 900,
-  stage: column({ align: 'center', gap: 30, pad: [48, 0, 0, 0] }, headline, row({ id: 'desk', gap: 40, align: 'center' }, win, widget)),
+  stage,
   script: sequence(
     wait(200),
     reveal(headline, { by: 'word', stagger: 70 }),

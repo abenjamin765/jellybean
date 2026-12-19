@@ -539,6 +539,10 @@
             "lineHeight"
           ],
           "type": "object"
+        },
+        "z": {
+          "description": "Depth (px toward the viewer) for the WebGL renderer: the node and its subtree become a layer that separates from the scene; animate it with `set(t, 'z', …)`. The SVG renderer draws it flat (ignores z).",
+          "type": "number"
         }
       },
       "required": [

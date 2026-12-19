@@ -7,6 +7,10 @@ import { column, group, production, text } from '../src/author'
 import { INTER, THEME } from '../src/props'
 import commercial from '../examples/ref-commercial'
 import walkthrough from '../examples/ref-walkthrough'
+import casestudy from '../examples/ref-casestudy'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { boxAt } from '../src/render-svg'
 import { index } from '../src/layout'
 
@@ -96,4 +100,31 @@ describe('camera.fit area', () => {
     expect(z).toBe(2) // 200 / 100
     expect((200 - num(f, 'camera:cx', 0)) * z + 200).toBe(100) // target centre lands at the area's centre x
   })
+})
+
+describe('reference 3: design-system case study', () => {
+  const c = assertValid(compile(casestudy, { baseDir }))
+  const frames = sampled(c)
+  it('compiles cleanly under its own direction', () => {
+    expect(c.diagnostics).toEqual([])
+    expect(c.direction?.name).toBe('editorial')
+  })
+  it('motion language: lateral travel across a board wider than the frame, no punches, no cursor, ends on the whole board', () => {
+    const xs = frames.map((f) => num(f, 'camera:cx', 640)), zs = frames.map((f) => num(f, 'camera:zoom', 1))
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(2000)
+    expect(Math.max(...zs)).toBeLessThanOrEqual(1.3)
+    expect(zs.at(-1)!).toBeLessThan(0.5)
+    expect(Math.max(...frames.map((f) => num(f, 'cursor:opacity', 1)))).toBe(0)
+    const m = c.cues.find((q) => q.action === 'morph')!
+    expect(index(c.scene).has('comp.specs.cards.stage.slot.stat') && m.target!.endsWith('stat')).toBe(true) // the specimen leaves the system…
+    const live = 'prod.frame.app.stats.live'
+    expect([num(evaluate(c, m.t0 - 1), `${live}:vis`, 0), num(evaluate(c, c.duration), `${live}:vis`, 0)]).toEqual([0, 1]) // …and lands in the product
+  })
+  it('content wholly off the canvas is not drawn (resvg panics on off-canvas filters and clips)', () => {
+    const svg = renderSVG(c, evaluate(c, 0))
+    expect(svg).not.toContain('filter="url(#sh-prod.frame.app)"') // the product window is 2,600 px off to the right
+    // and the frame rasterizes (run apart: the panic aborts the process)
+    const out = execFileSync('npx', ['tsx', 'src/cli.ts', 'examples/ref-casestudy.ts', '--out', join(tmpdir(), 'cs-cull'), '--png', '0'], { cwd: baseDir, encoding: 'utf8' })
+    expect(JSON.parse(out).files.some((f: string) => f.endsWith('frame-0.png'))).toBe(true)
+  }, 60_000)
 })

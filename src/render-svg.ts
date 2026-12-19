@@ -21,7 +21,16 @@ export function renderSVG(c: Compiled, f: Frame): string {
   const defs: string[] = []
   // Lifted nodes (shared elements in flight) are drawn above the whole scene, carrying their
   // ancestors' opacity and translation (not ancestor scale).
-  type Inherit = { o: number; tx: number; ty: number }
+  // exact: no scale above, so the box + translation is where it lands; screen: not under the camera
+  type Inherit = { o: number; tx: number; ty: number; exact?: boolean; screen?: boolean }
+  /** Entirely outside the frame (with `reach` around it)? Only answered when the position is exact. resvg panics on
+   *  filtered or clipped content that lies wholly off the canvas, and it is invisible anyway, so it isn't drawn. */
+  const offscreen = (inh: Inherit, x: number, y: number, w: number, h: number, reach: number) => {
+    if (inh.exact === false) return false
+    const [k, ox, oy] = inh.screen ? [1, 0, 0] : [z, W / 2 - cx * z, H / 2 - cy * z]
+    const x0 = (x + inh.tx - reach) * k + ox, y0 = (y + inh.ty - reach) * k + oy, x1 = (x + inh.tx + w + reach) * k + ox, y1 = (y + inh.ty + h + reach) * k + oy
+    return x1 < 0 || y1 < 0 || x0 > W || y0 > H
+  }
   const lifted: [Resolved, Inherit][] = []
 
   const node = (n: Resolved, inh: Inherit = { o: 1, tx: 0, ty: 0 }, top = false): string => {
@@ -29,7 +38,7 @@ export function renderSVG(c: Compiled, f: Frame): string {
     if (opacity <= 0.001) return ''
     const tx = num(`${n.id}:tx`, 0), ty = num(`${n.id}:ty`, 0), s = num(`${n.id}:scale`, 1)
     if (!top && num(`${n.id}:lift`, 0) > 0.5) { lifted.push([n, inh]); return '' }
-    const here: Inherit = { o: inh.o * opacity, tx: inh.tx + tx, ty: inh.ty + ty }
+    const here: Inherit = { o: inh.o * opacity, tx: inh.tx + tx, ty: inh.ty + ty, exact: inh.exact !== false && s === 1, screen: inh.screen }
     const { x, y, w, h } = boxAt(n, v)
     const radius = num(`${n.id}:radius`, n.radius ?? 0)
     let tf = ''
@@ -52,7 +61,8 @@ export function renderSVG(c: Compiled, f: Frame): string {
       }
       // strokes are drawn inside the box, like CSS borders
       const i = stroke && stroke !== 'none' ? sw / 2 : 0
-      body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" rx="${n3(radius)}" ${paint('none')}${filter}/>`
+      if (!offscreen(here, x, y, w, h, n.shadow ? 1.5 * n.shadow.blur + Math.abs(n.shadow.y) : sw))
+        body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" rx="${n3(radius)}" ${paint('none')}${filter}/>`
     } else if (n.type === 'text' && n.graphemes) {
       const chars = num(`${n.id}:chars`, n.graphemes.length)
       const text = n.graphemes.slice(0, Math.round(chars)).join('')
@@ -64,8 +74,9 @@ export function renderSVG(c: Compiled, f: Frame): string {
     const so = num(`${n.id}:so`, 1) // surface (own body) opacity
     if (so <= 0.001) body = ''
     else if (so < 0.999 && body) body = `<g opacity="${n3(so)}">${body}</g>`
-    let kids = n.children.map((ch) => node(ch, here)).join('')
     const cs = num(`${n.id}:cs`, 1), ctx = num(`${n.id}:ctx`, 0), cty = num(`${n.id}:cty`, 0), co = num(`${n.id}:co`, 1)
+    const inner: Inherit = cs !== 1 || ctx || cty ? { ...here, exact: false } : here
+    let kids = n.clip && offscreen(here, x, y, w, h, 0) ? '' : n.children.map((ch) => node(ch, inner)).join('') // clipped away entirely
     if (co <= 0.001) kids = ''
     else if (kids && (cs !== 1 || ctx || cty || co < 0.999)) // content transform (morphs): p → p·cs + (ctx, cty)
       kids = `<g${cs !== 1 || ctx || cty ? ` transform="translate(${n3(ctx)} ${n3(cty)}) scale(${n3(cs)})"` : ''}${co < 0.999 ? ` opacity="${n3(co)}"` : ''}>${kids}</g>`
@@ -80,7 +91,7 @@ export function renderSVG(c: Compiled, f: Frame): string {
   const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
   // screen-space layers (direct children of the stage) are drawn after the camera group, so it never moves them
   let scene = node({ ...c.scene, children: c.scene.children.filter((n) => !n.screen) })
-  const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n)).join('')
+  const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n, { o: 1, tx: 0, ty: 0, screen: true })).join('')
   for (const [n, inh] of lifted) {
     const g = node(n, inh, true)
     scene += inh.o < 0.999 || inh.tx || inh.ty ? `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}">${g}</g>` : g

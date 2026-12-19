@@ -1,0 +1,150 @@
+# API reference
+
+Imports used by the examples:
+
+- `src/author` (building nodes and cues)
+- `src/props` (the prop library and theme)
+- `src/compile`, `src/timeline`, `src/render-svg`, `src/export` (programmatic use)
+
+`src/index.ts` re-exports the model, the authoring helpers, `compile`, `evaluate` and `renderSVG`.
+
+## Nodes (`src/author`)
+
+| Helper | Makes |
+|---|---|
+| `column(opts, ...children)` / `row(opts, ...children)` | A stack. `gap`, `pad` (number or `[t, r, b, l]`), `align` (cross axis: start/center/end), `justify` (main axis: start/center/end), `kind: 'rect'` to paint it |
+| `group(opts, ...children)` | No layout: children sit at their own `x`/`y` |
+| `rect(opts, ...children)` | A painted box |
+| `text({ text, font: { size, weight }, fill })` | One line of text, measured with the bundled font |
+| `path({ d, width, height, stroke })` | SVG path data in the node's own box |
+| `ref(node)` | A handle with `.id` and `.part('a.b')` for targeting parts |
+
+Common options for any node:
+
+- `id`
+- `width` (a number or `'fill'`), `height`, `x`, `y`
+- `fill`, `stroke`, `strokeWidth`, `radius`, `shadow: { y, blur, color, opacity }`, `opacity`
+- `clip`, `hidden`
+- `screen` (top-level layers only: drawn over the camera)
+- `states`
+
+**ids** are local. The compiler prefixes each one with its ancestors' ids, so a node's full id looks like `app.body.nav.i2`. A target string may be any unique suffix (`'i2'`, `'nav.i2'`). An ambiguous suffix is a compile error that lists the candidates.
+
+**States** are named overrides by part path. `''` means the node itself:
+
+```ts
+states: { focused: { field: { stroke: theme.accent }, 'field.input.caret': { opacity: 1 } } }
+```
+
+- Paint props (`fill`, `stroke`, `opacity`, `radius`) animate.
+- Layout props (`width`, `height`, `x`, `y`, `hidden`, `layout`) trigger a relayout. Every affected box then animates to its new place.
+
+## Cues (`src/author`)
+
+| Cue | Meaning |
+|---|---|
+| `sequence(...cues)` / `parallel(...cues)` / `stagger(gap, cues)` / `wait(ms)` | Composition |
+| `reveal(t, { by: 'node' \| 'word', from: 'below' \| 'fade' \| 'scale', duration, stagger })` | Bring something in (it is invisible until its reveal) |
+| `hide(t, { duration })` | Fade something out |
+| `state(t, name, { duration })` | Switch a node to a named state (relayouts animate) |
+| `type(t, text, { interval })` | Type into a text node; a sibling `caret` follows and a sibling `placeholder` clears |
+| `morph(from, to, { duration, ease })` | Shared-element transition: `from` becomes `to` (usually hidden), across the scene |
+| `set(t, prop, value, { duration, ease })` | Animate any track directly (escape hatch) |
+| `highlight(t, { on, color, width, duration })` | A ring via the target's stroke. `on: false` removes it (for targets without their own stroke) |
+| `cursor.move(t)` / `cursor.click(t)` / `cursor.drag(from, to, { carry })` | The cursor actor. With `carry`, the dragged thing becomes `to` on the way |
+| `cursor.hide()` / `cursor.show()` | Fade the cursor out or in |
+| `camera.fit(t \| t[], { pad, maxZoom, area, duration, ease })` | Frame one or several targets. It keeps framing them through later relayouts until the next camera cue. `area: [x, y, w, h]` frames into part of the screen (beside a screen-space panel) |
+| `camera.reset({ duration })` | Back to the full stage |
+
+Durations are milliseconds. If a cue doesn't give one, it takes the house default (e.g. camera 1100 ms). A duration of 0 is a cut.
+
+**Eases** are `linear`, `in`, `out`, `inOut`, `house`, `settle`, `trip`, `layout` and `step`, or a cubic-bezier `[x1, y1, x2, y2]`.
+
+## production(opts)
+
+```ts
+production({ size, fps?, background?, seed?, fonts, stage, script, tail?, poster?, params?, direction?, theme? })
+```
+
+- **`theme`** is a partial override of `THEME` (src/theme.ts). Every token is also exposed as a colour param.
+- **`params`** is `{ name: { type: 'string' | 'number' | 'color', default, description?, min?, max? } }`. Use `p<T>('name')` for a typed placeholder in TS.
+- **`direction`** is `'commercial'`, `'tutorial'`, or an object `{ name, tempo?, ease?, reveal?: { from?, stagger? }, hold?, zoom? }`.
+  - `tempo` scales every time.
+  - `hold` adds stillness after clicks, states, drags and typing.
+  - `zoom` scales camera zoom limits.
+  - A direction only fills in what cues leave unset.
+
+## Props (`src/props`)
+
+| Prop | Parts / states |
+|---|---|
+| `Headline({ id, text, size })` | Text, splittable by word for `reveal(…, { by: 'word' })` |
+| `SearchBar({ id, placeholder, width })` | `.field`, `.query`; state `focused` |
+| `Results({ id, items, width })` | `.row(i)`; row state `picked` |
+| `OrderCard({ id, number, customer, items, total, … })` | `summary`, `detail`, `detail.fulfill`, `confirm`; states `expanded`, `fulfilled` |
+| `AppWindow({ id, title, width, height }, ...content)` | A clipped desktop window |
+| `Phone({ id, width, height }, ...content)` | A device with a clipped screen |
+| `ShipRow`, `Notice` | List row and notification representations of an order |
+| `StatCard({ id, label, value, hidden })` | `.value` (type into it) |
+| `BarChart({ id, title, values, height, hidden })` | State `filled` grows the bars |
+| `SideNav({ id, items, width, hidden })` | `.item(i)`; states `at0..atN` move the selection |
+| `Button({ id, label, variant: 'primary' \| 'secondary' })` | `label` |
+| `Block({ id, width, height })` | A placeholder block (raw material for assembly) |
+
+The `INTER` font set, `THEME` defaults and `theme.*` tokens also come from here.
+
+## Programmatic use
+
+```ts
+import { compile, assertValid } from './src/compile'
+import { evaluate } from './src/timeline'
+import { renderSVG } from './src/render-svg'
+import { renderPNG, renderMP4, renderAnimation, renderContactSheet, renderStandaloneSVG } from './src/export'
+
+const c = assertValid(compile(source, { baseDir, params: { headline: 'Hi' }, direction: 'tutorial' }))
+const frame = evaluate(c, 4200)          // { t, values: { 'app.title:opacity': 1, 'camera:zoom': 1.3, … }, active: [cues] }
+const svg = renderSVG(c, frame)          // pure string
+const png = renderPNG(c, 4200, baseDir, 640)
+await renderMP4(c, 'out.mp4', baseDir, { fps: 30, workers: 8 })
+await renderAnimation(c, 'out.webp', baseDir, { format: 'webp', width: 640 })
+await renderContactSheet(c, 'sheet.png', baseDir, { at: 'cues' })
+```
+
+- **compile** never throws for authoring mistakes. It returns `diagnostics`, and `assertValid` throws if any of them is an error.
+- **evaluate** is pure, with random access to any time.
+- **Export** is deterministic: the same source gives byte-identical MP4s at any worker count.
+
+## CLI
+
+```bash
+pnpm export <file.ts|file.json> [--out dir] [--params file.json|{json}] [--direction name] [--png ms,…] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--fps n] [--workers n] [--inspect ms]
+```
+
+It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments. JSON input is schema-validated first.
+
+## Player (`<ui-production>`)
+
+- **Attributes:** `src`, `assets` (base URL for fonts), `autoplay`, `loop`, `aria-label`.
+- **Properties:** `production` (get or set a compiled object), `duration`, `currentTime`, `paused`.
+- **Methods:** `play()`, `pause()`, `seek(ms)`.
+- **Events:** `load`, `timeupdate`.
+- **Keys:**
+  - Space or K: play/pause
+  - ← and →: 1 s (with Shift: 100 ms)
+  - Home and End: the start and end
+
+## Diagnostics
+
+| Code | Level | Meaning |
+|---|---|---|
+| `missing-target`, `ambiguous-target` | error | A cue's target id matches nothing, or several things |
+| `missing-state` | error | `state(t, name)` where the node has no such state |
+| `type-target` | error | `type` on a node that is not text |
+| `conflict` | error | Two cues write the same property at overlapping times |
+| `duplicate-id`, `schema`, `version`, `fps` | error | Malformed source |
+| `missing-param`, `unknown-param`, `param-value` | error | Parameter binding |
+| `overflow` | warning | Content no longer fits its stack (in a named state, it says which) |
+| `hidden-target` | warning | A cue aims at something hidden at that time |
+| `hidden-cursor` | warning | A click or drag while the cursor is hidden |
+| `layout-order` | warning | A layout change earlier in time but later in the script |
+| `screen-nested` | warning | `screen: true` below the top level (it would move with the camera) |

@@ -6,7 +6,7 @@ _Last updated 2026-12-19 · branch `export-pipeline` (off `morph` ← `state-lay
 
 ```bash
 pnpm install
-pnpm test                                   # 71 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player, params/directions/schema, representative changes
+pnpm test                                   # 89 tests: timeline, determinism, choreography, validation, state layout, morphs, export, player, params/directions/schema, representative changes
 pnpm export examples/search.ts --mp4 --png 4200 --inspect 4200
 pnpm export examples/order.ts --mp4 --inspect 3300     # order card states → out/order/video.mp4
 pnpm export examples/follow.ts --webp --gif --width 640 --png 9000 --svg 9000   # animated WebP/GIF + static frames
@@ -128,6 +128,22 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 - `--sheet cues|N`: a contact sheet PNG, one cell per distinct cue end (where each beat has landed) or N
   evenly spaced moments, labelled with time and cue.
 
+**Phase 7: reference productions** (branch `rehearsal`)
+- `examples/ref-commercial.ts`: cinematic commercial ("Lumen"): dark, no cursor, title/end cards in screen
+  space, smash cut into a push-in, camera cuts between details, commercial direction. 9.4 s.
+- `examples/ref-walkthrough.ts`: instructional walkthrough ("Invite a teammate"): light, tutorial direction,
+  cursor-led, highlight rings, a screen-space step list, one camera move framed beside it. 30.1 s.
+- `examples/ref-casestudy.ts`: design-system case study ("Grove"): an editorial board wider than the frame,
+  lateral pans, chapter captions, a specimen morphing into the product, ends on the whole board; custom
+  `editorial` direction. 17.4 s.
+- Missing abstractions found and fixed: layout `justify`; `screen` layers; `camera.fit({ area })`;
+  `highlight()` + animatable `strokeWidth`; `Button`; `SideNav` selection states; off-canvas culling (resvg
+  panics on wholly off-canvas filters/clips). Found and left open: see docs/assessment.md.
+
+**Phase 8: docs.** README, docs/getting-started.md (its example is `examples/hello.ts`, compiled by a test),
+docs/api.md, docs/production-format.md, docs/assessment.md (what it simplifies / what remains hard, with the
+measurements).
+
 ## Verified capabilities (evidence)
 
 | Claim | Evidence |
@@ -148,6 +164,7 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 | Hero 06: player = PNG = MP4 = WebP = GIF at the same instant | `test/publish.test.ts`: published folder self-contained; Chromium loads `index.html`, seeks to 6200 ms; SSIM vs the PNG: player 0.9945, MP4 0.9942, WebP 1.0, GIF 0.9995; a frame 400 ms later scores lower (the check can fail). Also opened in the in-app browser: the page plays, seeks and lists all four downloads. |
 | Phase 6 inspector | `test/rehearsal.test.ts`: lane packing never overlaps; named-node listing excludes word splits/wrappers; world view has no camera tracks; in Chromium: one marker per cue, clicking a morph marker seeks to its start and lists it as active, bounds/anchors toggle, the camera frame appears in world view, clicking a node's box on the stage selects it, zero page errors. Also driven by hand in the in-app browser on follow.ts. |
 | Contact sheet | same file: one cell per distinct cue end; grid width; evenly spaced mode spans 0…duration |
+| Reference productions | `test/references.test.ts`: each compiles with zero diagnostics under its direction; motion language asserted (commercial: cursor never visible, zoom > 2, a cut, two screen layers; walkthrough: the five clicks in order, each ringed at click time, every step ticked, the form framed left of the guide during typing; case study: > 2000 px lateral travel, zoom ≤ 1.3, ends < 0.5, no cursor, specimen lands in the product). `justify`, `screen`, `area` and off-canvas culling each have a test that fails without the change. |
 | Camera hand-off | `test/gaps.test.ts`: fit + relayout at the same instant, both orders and a fit shorter than the relayout: no diagnostics, lands on the new target, no jump, deterministic; failed before the fix |
 | Shadow region change is invisible | frames 5000/7500/9500 identical to before; frame 3000 SSIM 0.99998 (PSNR 73 dB) |
 | H01 click aims at a named part after it moves/resizes | test "H01…" (two layouts, cursor lands on each field center) |

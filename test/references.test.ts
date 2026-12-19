@@ -8,6 +8,7 @@ import { INTER, THEME } from '../src/props'
 import commercial from '../examples/ref-commercial'
 import walkthrough from '../examples/ref-walkthrough'
 import casestudy from '../examples/ref-casestudy'
+import hello from '../examples/hello'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -127,4 +128,8 @@ describe('reference 3: design-system case study', () => {
     const out = execFileSync('npx', ['tsx', 'src/cli.ts', 'examples/ref-casestudy.ts', '--out', join(tmpdir(), 'cs-cull'), '--png', '0'], { cwd: baseDir, encoding: 'utf8' })
     expect(JSON.parse(out).files.some((f: string) => f.endsWith('frame-0.png'))).toBe(true)
   }, 60_000)
+})
+
+describe('docs', () => {
+  it('the getting-started example compiles cleanly', () => expect(compile(hello, { baseDir }).diagnostics).toEqual([]))
 })

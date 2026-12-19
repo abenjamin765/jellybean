@@ -190,3 +190,13 @@ be at rest (not itself mid-transition).
 - **Publish = static folder.** `--publish` writes index.html + an IIFE player bundle (Vite at publish time) +
   fonts beside the exported formats. No server-side code, no module loader; any static host works. Rejected: a
   ZIP package (optional per the brief) until there is a consumer for it.
+
+## Addendum (2026-12-19), rehearsal and reference productions
+
+- **Inspector is read-only and wraps the player.** It adds an SVG overlay and a cue timeline around
+  `<ui-production>`, with its model in DOM-free `rehearse.ts`. Rejected: an editor. Authoring stays in source;
+  the inspector answers "what is where, when, and why".
+- **Screen layers are a render concern only.** `screen: true` top-level layers are drawn after the camera
+  group; layout, targeting and tracks are unchanged. Camera framing can leave room for them with `area`.
+- **Off-canvas culling in the renderer**, exact (skipped only where no scale applies), because resvg aborts the
+  process on filtered/clipped content wholly outside the canvas. Output elsewhere is byte-identical.

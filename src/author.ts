@@ -1,7 +1,7 @@
 // The authoring surface: small functions that build plain JSON (Node, Cue, Source).
 // Nothing here animates; it only describes intent for compile().
 import { THEME, type Theme } from './theme'
-import type { CursorShape, Cue, Ease, Font, Node, Pad, ScoreMark, Source, Value } from './model'
+import type { CursorShape, Cue, Sound, Ease, Font, Node, Pad, ScoreMark, Source, Value } from './model'
 
 /** A placed prop: its node plus refs to its named parts. */
 export interface Ref { id: string; node: Node; part(name: string): string }
@@ -32,6 +32,16 @@ export const sequence = (...seq: Cue[]): Cue => ({ seq })
 export const parallel = (...par: Cue[]): Cue => ({ par })
 export const stagger = (gap: number, cues: Cue[]): Cue => ({ par: cues, stagger: gap })
 export const wait = (ms: number): Cue => ({ wait: ms })
+/** A sound at this point of the script (takes no time). */
+export const sound = (s: Sound | Sound[]): Cue => ({ action: 'sound', sound: s })
+/** The same cue, sounding at its moments of impact: a click's press, each typed key, each revealed word, else its start. */
+export const withSound = (cue: Cue, s: Sound | Sound[]): Cue => {
+  if (!('action' in cue)) throw new Error('withSound needs a single action cue (wrap a sequence with sound() instead)')
+  return { ...cue, sound: s }
+}
+/** A rhythm: one step per character of `pattern` ('x' sounds, anything else rests), `step` ms apart. Takes pattern.length × step. */
+export const beat = (step: number, pattern: string, s: Sound | Sound[]): Cue =>
+  ({ par: [...pattern].map((ch, i) => (ch === 'x' ? { seq: [wait(i * step), sound(s)] } : wait(0))).concat(wait(pattern.length * step)) })
 export const reveal = (t: Targetish, o: { by?: 'node' | 'word'; from?: 'below' | 'fade' | 'scale'; duration?: number; stagger?: number } = {}): Cue => ({ action: 'reveal', target: tid(t), ...o })
 export const hide = (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'hide', target: tid(t), ...o })
 export const type = (t: Targetish, text: string, o: { interval?: number; score?: ScoreMark[] } = {}): Cue => ({ action: 'type', target: tid(t), text, ...o })

@@ -11,7 +11,7 @@ import { sample } from './timeline'
 import { radiusHandle } from './render-svg'
 import { ease as easeAt } from './timeline'
 import { direct, resolveDirection, type Direction } from './direction'
-import { PAINT_PROPS, type Box, type Compiled, type Cue, type CueInfo, type Diagnostic, type Ease, type Resolved, type Segment, type Source, type StateOverride, type Track, type Value } from './model'
+import { PAINT_PROPS, type AudioEvent, type Box, type Compiled, type Cue, type CueInfo, type Diagnostic, type Ease, type Resolved, type Segment, type Source, type StateOverride, type Track, type Value } from './model'
 
 export class CompileError extends Error {
   constructor(public diagnostics: Diagnostic[]) {
@@ -386,18 +386,27 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     return words
   }
 
+  const audio: AudioEvent[] = []
+  let hits: number[] = []
   const run = (cue: Cue, t: number, path: string): number => {
     if ('seq' in cue) return cue.seq.reduce((at, c, i) => run(c, at, `${path}.seq[${i}]`), t)
     if ('par' in cue) return Math.max(t, ...cue.par.map((c, i) => run(c, t + i * (cue.stagger ?? 0), `${path}.par[${i}]`)))
     if ('wait' in cue) return t + cue.wait
     const id = `c${n++}`
+    hits = []
     const end = action(cue, t, id, path)
+    // sound lands on the cue's moments of impact (recorded by the action), else its start
+    for (const snd of [cue.sound ?? []].flat()) for (const h of hits.length ? hits : [t]) {
+      const { delay = 0, voice, ...rest } = typeof snd === 'string' ? { voice: snd } : snd
+      audio.push({ t: r3(h + delay), voice, ...rest })
+    }
     cues.push({ id, action: cue.action, target: 'target' in cue ? cue.target : 'fit' in cue ? [cue.fit].flat().join(', ') : undefined, t0: Math.round(t), t1: Math.round(end) })
     return end
   }
 
   const action = (cue: Exclude<Cue, { seq: Cue[] } | { par: Cue[] } | { wait: number }>, t: number, id: string, path: string): number => {
     switch (cue.action) {
+      case 'sound': return t
       case 'reveal': {
         const node = target(cue.target, path)
         if (!node) return t
@@ -413,6 +422,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           const q = perf?.[wordOf.get(p.id) ?? -1]
           const at = q ? starts![wordOf.get(p.id)!] : t + i * gap
           const from = q?.enter ?? cue.from, dd = q?.stress ? d * 1.25 : d
+          hits.push(at)
           write(p.id, 'opacity', { t0: at, t1: at + dd, to: q?.soften ? 0.72 : 1, ease: 'out' }, id, 0)
           if (q?.stress) { // arrives bigger and settles: a beat of weight on the word
             write(p.id, 'scale', { t0: at, t1: at + dd * 0.5, to: 1.08, ease: 'out' }, id, from === 'scale' ? 0.9 : 1)
@@ -439,6 +449,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         if (!node) return t
         const at = move(center(node, t, path), t, id, undefined, path) + 60
         const hold = cue.hold ?? 0
+        hits.push(at)
         write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         write('cursor', 'press', { t0: at + 90 + hold, t1: at + 220 + hold, to: 0, ease: 'out' }, id)
         write(node.id, 'scale', { t0: at, t1: at + 90, to: 0.97, ease: 'out' }, id)
@@ -473,6 +484,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           const base = (cue.interval ?? 55) * (0.6 + 0.8 * random())
           at += perf ? typingDelay(perf, spans, i, base, prosody) : base
           write(node.id, 'chars', { t0: at, t1: at, to: i + 1, ease: 'step' }, id, 0)
+          if (gs[i].trim()) hits.push(at)
           let cx = adv[i + 1], cy = 0
           if (wrap) {
             const lines = breakLines(gs.slice(0, i + 1), adv, wrap.width), [s0] = lines.at(-1)!
@@ -637,6 +649,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   if (k !== 1) {
     for (const tr of Object.values(tracks)) for (const s of tr.segments) { s.t0 = r3(s.t0 * k); s.t1 = r3(s.t1 * k) }
     for (const c of cues) { c.t0 = Math.round(c.t0 * k); c.t1 = Math.round(c.t1 * k) }
+    for (const e of audio) e.t = r3(e.t * k)
     end *= k
   }
 
@@ -674,6 +687,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   return {
     version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(opts.layout && { layout: opts.layout }), ...(dir && { direction: dir }), ...(loop && { loop: true as const }),
     poster: src.poster ?? Math.round(end), scene, cursor: { start }, tracks, cues, diagnostics,
+    ...(audio.length && { audio: audio.sort((a, b) => a.t - b.t) }),
   }
 }
 

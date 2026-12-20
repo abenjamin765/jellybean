@@ -161,7 +161,10 @@ export type Cue =
   | { seq: Cue[] }
   | { par: Cue[]; stagger?: Ms }
   | { wait: Ms }
-  | { action: 'reveal'; target: Target; by?: 'node' | 'word'; from?: 'below' | 'fade' | 'scale'; duration?: Ms; stagger?: Ms }
+  | (ActionCue & { /** Sound on the timeline at the cue's moment of impact (a click's press, each typed key, each revealed word; else its start). */ sound?: Sound | Sound[] })
+
+export type ActionCue =
+  { action: 'reveal'; target: Target; by?: 'node' | 'word'; from?: 'below' | 'fade' | 'scale'; duration?: Ms; stagger?: Ms }
   | { action: 'hide'; target: Target; duration?: Ms }
   | { action: 'move'; target: Target; duration?: Ms }
   | { action: 'click'; target: Target; /** Keep pressing this long (a long-press). */ hold?: Ms; /** A ring pulses out from the press (default: on for the touch cursor, off otherwise). */ pulse?: boolean }
@@ -179,6 +182,14 @@ export type Cue =
   /** Design tool: grab the corner-radius handle (top-left) and drag it until the corners have radius `to`. */
   | { action: 'round'; target: Target; to: number; duration?: Ms }
   | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; /** WebGL only: orbit the camera around what it frames (degrees; yaw turns left/right, pitch tilts up/down). Flat in SVG. */ yaw?: number; pitch?: number; duration?: Ms; ease?: Ease }
+  /** A sound at this point of the script (takes no time). */
+  | { action: 'sound' }
+
+/** Synthesized voices (src/audio.ts): original, generated from math and a seed. */
+export type Voice = 'tick' | 'tap' | 'pop' | 'thock' | 'pluck' | 'bell' | 'kick' | 'hat' | 'sub' | 'pad' | 'swell'
+/** A voice, or a voice with `note` (semitones from its base pitch), `gain` (×), `pan` (−1…1), `ms` (length), `wet` (reverb send 0…1), `delay` (ms after the hit). */
+export type Sound = Voice | { voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number; delay?: Ms }
+export interface AudioEvent { t: Ms; voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number }
 
 export interface Source {
   version: 1
@@ -225,6 +236,8 @@ export interface Compiled {
   tracks: Record<string, Track> // key: `${nodeId}:${prop}` | `camera:cx` | `cursor:x` ...
   cues: CueInfo[]
   diagnostics: Diagnostic[]
+  /** Sound events in time order (rendered by src/audio.ts into video exports). */
+  audio?: AudioEvent[]
   /** The direction the timeline was compiled with (informational: tracks are already explicit). */
   direction?: Direction
 }

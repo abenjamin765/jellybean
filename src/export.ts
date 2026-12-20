@@ -10,6 +10,7 @@ import { evaluate } from './timeline'
 import { renderSVG } from './render-svg'
 import { createMeasurer, graphemes, type Measurer } from './text'
 import type { Compiled } from './model'
+import { muxAudio } from './audio'
 
 // resvg matches fonts by the family name inside each file, not by the production's declared family (which the
 // browser player uses via FontFace). So each text run is renamed to the file our measurer resolved it to:
@@ -127,6 +128,7 @@ export async function renderVideo(c: Compiled, file: string, baseDir: string, op
   }, W === c.size[0] ? undefined : W)
   ff.stdin.end()
   await done
+  await muxAudio(c, file)
   const totalMs = performance.now() - t0
   return { file, frames: times.length, fps, durationMs: c.duration, msPerFrame: +(totalMs / times.length).toFixed(1), totalMs: Math.round(totalMs) }
 }

@@ -79,6 +79,19 @@
               ],
               "type": "string"
             },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
             "stagger": {
               "$ref": "#/definitions/Ms"
             },
@@ -102,6 +115,19 @@
             "duration": {
               "$ref": "#/definitions/Ms"
             },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -121,6 +147,19 @@
             },
             "duration": {
               "$ref": "#/definitions/Ms"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -144,6 +183,19 @@
             },
             "pulse": {
               "type": "boolean"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -171,6 +223,19 @@
               },
               "type": "array"
             },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
             "target": {
               "$ref": "#/definitions/Target"
             },
@@ -195,6 +260,19 @@
             "duration": {
               "$ref": "#/definitions/Ms"
             },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
             "state": {
               "type": "string"
             },
@@ -204,8 +282,8 @@
           },
           "required": [
             "action",
-            "target",
-            "state"
+            "state",
+            "target"
           ],
           "type": "object"
         },
@@ -221,6 +299,19 @@
             },
             "ease": {
               "$ref": "#/definitions/Ease"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -248,6 +339,19 @@
             },
             "duration": {
               "$ref": "#/definitions/Ms"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -279,6 +383,19 @@
             "prop": {
               "type": "string"
             },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
             "target": {
               "$ref": "#/definitions/Target"
             },
@@ -288,8 +405,8 @@
           },
           "required": [
             "action",
-            "target",
             "prop",
+            "target",
             "to"
           ],
           "type": "object"
@@ -306,6 +423,19 @@
             },
             "shape": {
               "$ref": "#/definitions/CursorShape"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "visible": {
               "type": "boolean"
@@ -326,6 +456,19 @@
             "duration": {
               "$ref": "#/definitions/Ms"
             },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -345,6 +488,19 @@
             },
             "duration": {
               "$ref": "#/definitions/Ms"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -414,8 +570,47 @@
               "const": true,
               "type": "boolean"
             },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
             "yaw": {
               "type": "number"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "const": "sound",
+              "type": "string"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
             }
           },
           "required": [
@@ -1098,6 +1293,44 @@
       ],
       "type": "object"
     },
+    "Sound": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Voice"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "delay": {
+              "$ref": "#/definitions/Ms"
+            },
+            "gain": {
+              "type": "number"
+            },
+            "ms": {
+              "$ref": "#/definitions/Ms"
+            },
+            "note": {
+              "type": "number"
+            },
+            "pan": {
+              "type": "number"
+            },
+            "voice": {
+              "$ref": "#/definitions/Voice"
+            },
+            "wet": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "voice"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "A voice, or a voice with `note` (semitones from its base pitch), `gain` (×), `pan` (−1…1), `ms` (length), `wet` (reverb send 0…1), `delay` (ms after the hit)."
+    },
     "Source": {
       "additionalProperties": false,
       "properties": {
@@ -1277,6 +1510,23 @@
         "number",
         "string"
       ]
+    },
+    "Voice": {
+      "description": "Synthesized voices (src/audio.ts): original, generated from math and a seed.",
+      "enum": [
+        "tick",
+        "tap",
+        "pop",
+        "thock",
+        "pluck",
+        "bell",
+        "kick",
+        "hat",
+        "sub",
+        "pad",
+        "swell"
+      ],
+      "type": "string"
     }
   }
 }

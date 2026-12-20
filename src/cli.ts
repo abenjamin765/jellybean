@@ -76,12 +76,17 @@ if (at !== undefined) {
     bounds: Object.fromEntries([...nodes].filter(([id]) => !id.includes('_')).map(([id, n]) => [id, boxAt(n, frame.values)])), // in effect at t
   }
 }
+if (c.audio?.length) { // the film's sound on its own, for review (it is also muxed into every video export)
+  const { renderAudio, wav } = await import('./audio')
+  writeFileSync(`${out}/audio.wav`, wav(renderAudio(c)))
+  ;(report.files as string[]).push(`${out}/audio.wav`)
+}
 const fps = flag('fps') ? Number(flag('fps')) : undefined
 const workers = flag('workers') ? Number(flag('workers')) : undefined
 const progress = (i: number, n: number) => i % 30 === 0 && process.stderr.write(`\rframe ${i}/${n}`)
 if (args.includes('--mp4')) {
   report.mp4 = args.includes('--depth')
-    ? await (await import('./depth-export')).renderDepthMP4(c, `${out}/video.mp4`, baseDir, { fps, workers })
+    ? await (await import('./depth-export')).renderDepthMP4(c, `${out}/video.mp4`, baseDir, { fps, workers }).then(async (r) => (await (await import('./audio')).muxAudio(c, r.file), r))
     : await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, width, onFrame: progress })
   process.stderr.write('\n')
 }

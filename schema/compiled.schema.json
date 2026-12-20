@@ -2,6 +2,37 @@
   "$ref": "#/definitions/Compiled",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
+    "AudioEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "gain": {
+          "type": "number"
+        },
+        "ms": {
+          "$ref": "#/definitions/Ms"
+        },
+        "note": {
+          "type": "number"
+        },
+        "pan": {
+          "type": "number"
+        },
+        "t": {
+          "$ref": "#/definitions/Ms"
+        },
+        "voice": {
+          "$ref": "#/definitions/Voice"
+        },
+        "wet": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "t",
+        "voice"
+      ],
+      "type": "object"
+    },
     "Box": {
       "additionalProperties": false,
       "properties": {
@@ -34,6 +65,13 @@
     "Compiled": {
       "additionalProperties": false,
       "properties": {
+        "audio": {
+          "description": "Sound events in time order (rendered by src/audio.ts into video exports).",
+          "items": {
+            "$ref": "#/definitions/AudioEvent"
+          },
+          "type": "array"
+        },
         "background": {
           "$ref": "#/definitions/Color"
         },
@@ -825,6 +863,23 @@
         "number",
         "string"
       ]
+    },
+    "Voice": {
+      "description": "Synthesized voices (src/audio.ts): original, generated from math and a seed.",
+      "enum": [
+        "tick",
+        "tap",
+        "pop",
+        "thock",
+        "pluck",
+        "bell",
+        "kick",
+        "hat",
+        "sub",
+        "pad",
+        "swell"
+      ],
+      "type": "string"
     }
   }
 }

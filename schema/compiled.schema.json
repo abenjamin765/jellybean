@@ -420,6 +420,10 @@
         "baseline": {
           "type": "number"
         },
+        "blur": {
+          "description": "Gaussian blur of the node and its subtree, in px (standard deviation). Animate with `set(t, 'blur', v)`; states can change it.",
+          "type": "number"
+        },
         "box": {
           "$ref": "#/definitions/Box"
         },
@@ -753,6 +757,9 @@
     "StateOverride": {
       "additionalProperties": false,
       "properties": {
+        "blur": {
+          "type": "number"
+        },
         "fill": {
           "$ref": "#/definitions/Color"
         },
@@ -877,7 +884,8 @@
         "hat",
         "sub",
         "pad",
-        "swell"
+        "swell",
+        "keys"
       ],
       "type": "string"
     }

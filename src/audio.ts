@@ -20,6 +20,7 @@ const VOICES: Record<Voice, { hz: number; ms: number; gain: number }> = {
   sub: { hz: 55, ms: 600, gain: 0.26 },       // sine bass note
   pad: { hz: 220, ms: 3000, gain: 0.12 },    // soft detuned chord tone, slow attack
   swell: { hz: 0, ms: 900, gain: 0.22 },     // filtered noise rising into a moment (camera moves)
+  keys: { hz: 261.63, ms: 2600, gain: 0.34 }, // a soft piano note (C4): struck, slightly inharmonic partials, felt hammer
 }
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32) * 2 - 1 }
@@ -45,6 +46,17 @@ function voice(v: Voice, hz: number, n: number, noise: () => number): Float32Arr
     case 'hat': { let lp = 0; for (let i = 0; i < n; i++) { const x = noise(); lp += 0.6 * (x - lp); out[i] = (x - lp) * env(i, 0.0005, 0.012) } break }
     case 'sub': for (let i = 0; i < n; i++) out[i] = Math.sin(2 * Math.PI * hz * i * T) * Math.min(1, i / (0.01 * RATE)) * Math.min(1, (n - i) / (0.12 * RATE)); break
     case 'pad': for (let i = 0; i < n; i++) { const t = i * T; let s = 0; for (const d of [-0.12, 0, 0.11]) { const f = hz * 2 ** (d / 12); s += Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(4 * Math.PI * f * t) } out[i] = s / 4 * Math.min(1, t / 0.6) * Math.min(1, (n - i) / (0.9 * RATE)) } break
+    case 'keys': { // partials k·f·√(1+Bk²) (string stiffness), higher ones dying faster; a short felt thump at the strike
+      const B = 0.0004, amps = [1, 0.42, 0.22, 0.12, 0.07, 0.04], dec = [1.6, 1.0, 0.7, 0.45, 0.32, 0.24]
+      let lp = 0
+      for (let i = 0; i < n; i++) {
+        const t = i * T; let s = 0
+        for (let k = 0; k < amps.length; k++) { const p = k + 1; s += amps[k] * Math.sin(2 * Math.PI * hz * p * Math.sqrt(1 + B * p * p) * t + k) * Math.exp(-t / dec[k]) }
+        lp += 0.05 * (noise() - lp)
+        out[i] = (s / 1.6 + 2 * lp * Math.exp(-t / 0.012)) * Math.min(1, i / (0.003 * RATE)) * Math.min(1, (n - i) / (0.08 * RATE))
+      }
+      break
+    }
     case 'swell': { let lp = 0; for (let i = 0; i < n; i++) { const k = i / n; lp += (0.01 + 0.25 * k * k) * (noise() - lp); out[i] = lp * 2.2 * k * k * Math.min(1, (n - i) / (0.03 * RATE)) } break }
   }
   return out

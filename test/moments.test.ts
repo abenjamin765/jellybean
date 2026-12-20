@@ -1,0 +1,50 @@
+// Engine features added while making the Little Moments series (one block per film's retrospective).
+import { describe, expect, it } from 'vitest'
+import { compile } from '../src/compile'
+import { evaluate } from '../src/timeline'
+import { renderSVG } from '../src/render-svg'
+import { renderAudio } from '../src/audio'
+import { at, group, parallel, production, rect, set, sound, text, wait } from '../src/author'
+import { INTER } from '../src/props'
+
+const film = (script: Parameters<typeof production>[0]['script'], stage = group({ id: 'g' }, rect({ id: 'r', x: 10, y: 10, width: 50, height: 50, fill: '#f00', blur: 4 }), text({ id: 'clock', x: 10, y: 80, text: '3:01', font: { size: 20 } }))) =>
+  compile(production({ size: [200, 120], fps: 30, fonts: INTER, stage, script }), { baseDir: '.' })
+
+describe('after 01 (The perfect transition)', () => {
+  it('blur: a node is drawn through a gaussian filter, and the blur animates', () => {
+    const c = film(set('r', 'blur', 20, { duration: 1000, ease: 'linear' }))
+    expect(c.diagnostics).toEqual([])
+    expect(renderSVG(c, evaluate(c, 0))).toContain('stdDeviation="4"')
+    expect(renderSVG(c, evaluate(c, 500))).toContain('stdDeviation="12"')
+  })
+  it("set(t, 'text', s) swaps a text's string at that moment", () => {
+    const c = film(sequence2())
+    expect(renderSVG(c, evaluate(c, 100))).toContain('>3:01<')
+    expect(renderSVG(c, evaluate(c, 600))).toContain('>3:02<')
+  })
+  it('at(ms, a, b) starts a and b together at ms', () => {
+    const c = film(parallel(at(300, set('r', 'opacity', 0, { duration: 200 }), set('r', 'tx', 50, { duration: 200 }))))
+    expect(c.tracks['r:opacity'].segments[0].t0).toBe(300)
+    expect(c.tracks['r:tx'].segments[0].t0).toBe(300)
+  })
+  it('keys: a soft piano voice, deterministic', () => {
+    const c = film(parallel(sound({ voice: 'keys', note: 7 }), wait(500)))
+    const a = renderAudio(c), b = renderAudio(c)
+    expect(a).toEqual(b)
+    expect(Math.max(...a.subarray(0, 4800).map(Math.abs))).toBeGreaterThan(0.1)
+  })
+  it('the stage root names itself in the error', () => {
+    const c = compile(production({ size: [100, 100], fonts: INTER, stage: group({ id: 'world' }, rect({ id: 'r', width: 10, height: 10 })), script: set('world', 'opacity', 0) }), { baseDir: '.' })
+    expect(c.diagnostics[0].message).toMatch(/root of the stage/)
+  })
+})
+function sequence2() { return parallel(at(500, set('clock', 'text', '3:02')), wait(800)) }
+
+describe('after 01, part 2', () => {
+  it("set: width is an alias of the box width; an unknown prop is an error, not a silent no-op", () => {
+    const ok = film(set('r', 'width', 120, { duration: 300 }))
+    expect(ok.tracks['r:bw'].segments[0].to).toBe(120)
+    const bad = film(set('r', 'colour', '#000'))
+    expect(bad.diagnostics.map((d) => d.code)).toContain('set-prop')
+  })
+})

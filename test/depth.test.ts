@@ -21,7 +21,7 @@ const film = (z: number | undefined, script = sequence(wait(500))) => compile(pr
 
 describe('depth vocabulary', () => {
   it('the SVG renderer ignores z and orbit', () => {
-    const flat = film(undefined, sequence(wait(500), set('cards.a', 'x', 0, { duration: 1 }))), deep = film(40, sequence(wait(500), parallel(camera.orbit({ yaw: 20, pitch: 10, duration: 600 }), set('cards.a', 'z', 80, { duration: 600 }))))
+    const flat = film(undefined, sequence(wait(500), set('cards.a', 'tx', 0, { duration: 1 }))), deep = film(40, sequence(wait(500), parallel(camera.orbit({ yaw: 20, pitch: 10, duration: 600 }), set('cards.a', 'z', 80, { duration: 600 }))))
     expect(deep.diagnostics).toEqual([])
     for (const t of [0, 300, 800]) expect(renderSVG(deep, evaluate(deep, t))).toBe(renderSVG(flat, evaluate(flat, t)))
   })

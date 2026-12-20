@@ -794,6 +794,10 @@
       "additionalProperties": false,
       "description": "A scene node as authored. `id` is local; the compiler prefixes it with its ancestors' ids.",
       "properties": {
+        "blur": {
+          "description": "Gaussian blur of the node and its subtree, in px (standard deviation). Animate with `set(t, 'blur', v)`; states can change it.",
+          "type": "number"
+        },
         "children": {
           "items": {
             "$ref": "#/definitions/Node"
@@ -1031,6 +1035,9 @@
       "additionalProperties": false,
       "description": "A node change for one layout variant: anything a state can change, plus text size, copy and wrapping.",
       "properties": {
+        "blur": {
+          "type": "number"
+        },
         "fill": {
           "$ref": "#/definitions/Color"
         },
@@ -1419,6 +1426,9 @@
     "StateOverride": {
       "additionalProperties": false,
       "properties": {
+        "blur": {
+          "type": "number"
+        },
         "fill": {
           "$ref": "#/definitions/Color"
         },
@@ -1524,7 +1534,8 @@
         "hat",
         "sub",
         "pad",
-        "swell"
+        "swell",
+        "keys"
       ],
       "type": "string"
     }

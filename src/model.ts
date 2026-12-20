@@ -38,6 +38,8 @@ export interface Node {
   shadow?: Shadow
   clip?: boolean
   opacity?: number
+  /** Gaussian blur of the node and its subtree, in px (standard deviation). Animate with `set(t, 'blur', v)`; states can change it. */
+  blur?: number
   /** Laid out (so it has a box) but takes no space and is not drawn. States toggle it. */
   hidden?: boolean
   /** Stable identity of a list item (a row's record id or content). `morph` between two trees with keyed items
@@ -123,13 +125,13 @@ export interface LayoutVariant {
 }
 
 export interface StateOverride {
-  fill?: Color; stroke?: Color; opacity?: number; radius?: number
+  fill?: Color; stroke?: Color; opacity?: number; radius?: number; blur?: number
   width?: number | 'fill'; height?: number; x?: number; y?: number; hidden?: boolean
   /** Text only: a different weight (a step at the middle of the transition; the text reflows to its new width). */
   font?: { weight?: number }
   layout?: { dir?: 'row' | 'column'; gap?: number; pad?: Pad; align?: 'start' | 'center' | 'end'; /** Main-axis placement of the stack's content (default start). */ justify?: 'start' | 'center' | 'end' }
 }
-export const PAINT_PROPS = ['fill', 'stroke', 'opacity', 'radius'] as const
+export const PAINT_PROPS = ['fill', 'stroke', 'opacity', 'radius', 'blur'] as const
 export interface Box { x: number; y: number; w: number; h: number }
 
 /** A node after layout: absolute stage-space box, full id, text metrics. */
@@ -186,7 +188,7 @@ export type ActionCue =
   | { action: 'sound' }
 
 /** Synthesized voices (src/audio.ts): original, generated from math and a seed. */
-export type Voice = 'tick' | 'tap' | 'pop' | 'thock' | 'pluck' | 'bell' | 'kick' | 'hat' | 'sub' | 'pad' | 'swell'
+export type Voice = 'tick' | 'tap' | 'pop' | 'thock' | 'pluck' | 'bell' | 'kick' | 'hat' | 'sub' | 'pad' | 'swell' | 'keys'
 /** A voice, or a voice with `note` (semitones from its base pitch), `gain` (×), `pan` (−1…1), `ms` (length), `wet` (reverb send 0…1), `delay` (ms after the hit). */
 export type Sound = Voice | { voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number; delay?: Ms }
 export interface AudioEvent { t: Ms; voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number }

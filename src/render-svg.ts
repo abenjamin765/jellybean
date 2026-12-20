@@ -98,12 +98,13 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       if (!offscreen(here, x, y, w, h, n.shadow ? 1.5 * n.shadow.blur + Math.abs(n.shadow.y) : sw))
         body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" ${corners(radius, w - 2 * i, h - 2 * i)} ${paint('none')}${filter}/>`
     } else if (n.type === 'text' && n.graphemes) {
-      const chars = num(`${n.id}:chars`, n.graphemes.length)
-      const text = n.graphemes.slice(0, Math.round(chars)).join('')
+      const swapped = typeof v[`${n.id}:text`] === 'string' && v[`${n.id}:text`] !== n.text ? [...(v[`${n.id}:text`] as string)] : undefined // set(t, 'text', s): a step
+      const chars = num(`${n.id}:chars`, (swapped ?? n.graphemes).length)
+      const text = (swapped ?? n.graphemes).slice(0, Math.round(chars)).join('')
       const ft = n.font ?? { size: 16 }
       const run = (tx: number, ty: number, str: string) => `<text x="${n3(tx)}" y="${n3(ty)}" font-family="${at(ft.family ?? c.fonts[0]?.family)}" font-size="${at(ft.size)}" font-weight="${at(num(`${n.id}:weight`, ft.weight ?? 400))}"${ft.style === 'italic' ? ' font-style="italic"' : ''}${ft.letterSpacing ? ` letter-spacing="${n3(ft.letterSpacing)}"` : ''} ${paint('#000')} xml:space="preserve">${esc(str)}</text>`
       const by = y + n.baseline! - n.box.y
-      if (n.wrap) { // wrap what is shown so far: a word being typed moves down when it overflows
+      if (n.wrap && !swapped) { // wrap what is shown so far: a word being typed moves down when it overflows
         const shown = n.graphemes.slice(0, Math.round(chars)), adv = n.advances!
         body = breakLines(shown, adv, n.wrap.width).map(([s0, e0], k) => {
           const e = visibleEnd(shown, s0, e0)
@@ -134,6 +135,14 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     if (n.clip && kids) {
       defs.push(`<clipPath id="cl-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" ${corners(radius, w, h)}/></clipPath>`)
       kids = `<g clip-path="url(#cl-${at(n.id)})">${kids}</g>`
+    }
+    const blur = num(`${n.id}:blur`, n.blur ?? 0)
+    if (blur > 0.05 && (body || kids)) { // the region reaches 3σ past the content's own bounds (objectBoundingBox can't take px, so it is userSpace)
+      const r = 3 * blur, ext = { x0: x, y0: y, x1: x + w, y1: y + h }
+      const grow = (m: Resolved) => { const b = boxAt(m, v); if (b.w || b.h) { ext.x0 = Math.min(ext.x0, b.x); ext.y0 = Math.min(ext.y0, b.y); ext.x1 = Math.max(ext.x1, b.x + b.w); ext.y1 = Math.max(ext.y1, b.y + b.h) } m.children.forEach(grow) }
+      if (!n.clip) n.children.forEach(grow) // ponytail: resting boxes of the subtree (children's own tx/ty and scale aren't counted); pad with blur
+      defs.push(`<filter id="bl-${at(n.id)}" filterUnits="userSpaceOnUse" x="${n3(ext.x0 - r)}" y="${n3(ext.y0 - r)}" width="${n3(ext.x1 - ext.x0 + 2 * r)}" height="${n3(ext.y1 - ext.y0 + 2 * r)}"><feGaussianBlur stdDeviation="${n3(blur)}"/></filter>`)
+      body = `<g filter="url(#bl-${at(n.id)})">${body}${kids}</g>`; kids = ''
     }
     const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}`
     // a raised depth layer casts a soft shadow that grows with its height (WebGL only: the SVG renderer is flat)

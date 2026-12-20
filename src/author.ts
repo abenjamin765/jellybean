@@ -32,6 +32,8 @@ export const sequence = (...seq: Cue[]): Cue => ({ seq })
 export const parallel = (...par: Cue[]): Cue => ({ par })
 export const stagger = (gap: number, cues: Cue[]): Cue => ({ par: cues, stagger: gap })
 export const wait = (ms: number): Cue => ({ wait: ms })
+/** Start cues at `ms` from the start of the enclosing block; the cues run together (in parallel), like a cue sheet. */
+export const at = (ms: number, ...cues: Cue[]): Cue => ({ seq: [{ wait: ms }, cues.length === 1 ? cues[0] : { par: cues }] })
 /** A sound at this point of the script (takes no time). */
 export const sound = (s: Sound | Sound[]): Cue => ({ action: 'sound', sound: s })
 /** The same cue, sounding at its moments of impact: a click's press, each typed key, each revealed word, else its start.

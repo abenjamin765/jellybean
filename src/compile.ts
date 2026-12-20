@@ -29,6 +29,11 @@ const rng = (seed: number) => () => {
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 const BOX = { bx: 'x', by: 'y', bw: 'w', bh: 'h' } as const
+/** What `set` can drive. Box props also take their authoring names (x, y, width, height). */
+const NODE_PROPS = ['opacity', 'scale', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift']
+const CAMERA_PROPS = ['cx', 'cy', 'zoom', 'yaw', 'pitch']
+const CURSOR_PROPS = ['x', 'y', 'opacity', 'shape', 'press', 'pulse']
+const SET_ALIAS: Record<string, string> = { x: 'bx', y: 'by', width: 'bw', height: 'bh' }
 const CURSOR_ARC: Ease = [0.5, 0, 0.25, 1] // y eases differently from x → a shallow, hand-like arc
 
 export interface CompileOptions {
@@ -75,6 +80,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if (prop === 'fill') return n.fill ?? 'none'
     if (prop === 'stroke') return n.stroke ?? 'none'
     if (prop === 'radius') return n.radius ?? 0
+    if (prop === 'blur') return n.blur ?? 0
+    if (prop === 'text') return n.text ?? ''
     if (prop === 'vis') return n.hidden ? 0 : 1
     if (prop === 'so' || prop === 'co' || prop === 'cs') return 1
     if (prop === 'lift') return 0
@@ -326,6 +333,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const hits = [...nodes.keys()].filter((k) => k.endsWith(`.${id}`))
     if (hits.length === 1) return nodes.get(hits[0])
     if (hits.length > 1) err('ambiguous-target', `"${id}" matches ${hits.join(', ')}`, path)
+    else if (id === src.stage.id) err('missing-target', `"${id}" is the root of the stage: target its children, or wrap them in a group of their own`, path)
     else err('missing-target', `no node "${id}"; known: ${[...nodes.keys()].filter((k) => k.includes(id.split('.')[0])).slice(0, 8).join(', ') || '(none similar)'}`, path)
     return undefined
   }
@@ -554,7 +562,10 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         if (!node) return t
         const d = cue.duration ?? 0
         if (node.id === 'camera') follow = undefined // a hand-driven camera stops tracking the last fit
-        write(node.id, cue.prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
+        const prop = node.id === 'camera' || node.id === 'cursor' ? cue.prop : SET_ALIAS[cue.prop] ?? cue.prop
+        const known = node.id === 'camera' ? CAMERA_PROPS : node.id === 'cursor' ? CURSOR_PROPS : NODE_PROPS
+        if (!known.includes(prop)) { err('set-prop', `set: "${cue.prop}" is not an animatable property of ${node.id === 'camera' || node.id === 'cursor' ? node.id : 'a node'}; one of ${known.join(', ')}`, path); return t + d }
+        write(node.id, prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
         return t + d
       }
       case 'cursor': {

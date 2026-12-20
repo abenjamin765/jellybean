@@ -170,7 +170,7 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const boxH = n.box[3] - (borders?.includes('bottom') ? bw : 0) - (borders?.includes('top') ? bw : 0)
   // a row that hugs its content keeps its padding; in a fixed-width row, leftover space at the end is slack, not padding
   const kidsW = n.children.length ? Math.max(...n.children.map((c) => c.box[0] + c.box[2])) - Math.min(...n.children.map((c) => c.box[0])) : 0
-  const rowHugs = L.dir === 'row' && width !== `'fill'` && n.children.length > 0 && !n.children.some((c) => c.grow) && (n.hug || Math.abs(L.pad[1] + L.pad[3] + kidsW - n.box[2]) <= 1)
+  const rowHugs = L.dir === 'row' && width !== `'fill'` && n.children.length > 0 && !n.children.some((c) => c.grow || c.flexBefore) && (n.hug || Math.abs(L.pad[1] + L.pad[3] + kidsW - n.box[2]) <= 1)
   // a shrink-to-fit stack (measured in the browser) leaves its width to the content: our text metrics differ from the browser's by a pixel or so
   const hugs = rowHugs || (!!n.hug && width !== `'fill'` && n.children.length > 0)
   if (L.dir === 'row' && !rowHugs) L.pad[1] = Math.min(L.pad[1], L.pad[3])
@@ -180,10 +180,14 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const contentEnd = L.dir === 'row' ? n.box[0] + n.box[2] - L.pad[1] : n.box[1] + n.box[3] - L.pad[2]
   // uneven gaps: no stack gap, every gap is an exact spacer (CSS margins have no single-gap equivalent)
   const gaps = sorted.slice(1).map((c, j) => start(c) - end(sorted[j]))
-  const uneven = gaps.some((g) => Math.abs(g - L.gap) > 1)
+  // flexible space measured in the browser (space-between, auto margins): the stack gap is the CSS gap, and each
+  // flexible gap is a 'fill' spacer on top of it, so the row lays out like the CSS at any width and in every state
+  const flexible = L.dir === 'row' && n.children.some((c) => c.flexBefore)
+  const uneven = !flexible && gaps.some((g) => Math.abs(g - L.gap) > 1)
   const gap = uneven ? 0 : L.gap
   sorted.forEach((c, j) => {
-    if (j > 0) {
+    if (j > 0 && flexible) { if (c.flexBefore) kids.push(`${ind}  group({ width: 'fill', height: 1 })`) }
+    else if (j > 0) {
       const extra = uneven ? start(c) - end(sorted[j - 1]) : 0
       const lastFlush = Math.abs(end(sorted[sorted.length - 1]) - contentEnd) <= 1 && L.pad[L.dir === 'row' ? 1 : 2] <= L.pad[L.dir === 'row' ? 3 : 0] + 1
       // a big gap before content flush with the far edge is an auto margin: a flexible spacer

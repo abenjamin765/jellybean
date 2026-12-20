@@ -31,6 +31,8 @@ export interface CNode {
   grow?: boolean
   /** its width is its content's (shrink-to-fit: inline-flex islands, pills, buttons), so the generator leaves the width auto */
   hug?: boolean
+  /** the space before it in its row is flexible (justify-content: space-*, an auto margin): it grows with the row */
+  flexBefore?: boolean
   /** Widest measured line: wrapping there reproduces the page's breaks (text-wrap: balance, max-width in ch). */
   lineWidth?: number
   box: [number, number, number, number]
@@ -438,6 +440,19 @@ function walk(o: { components: Record<string, string> | null }) {
         n.layout = { dir, gap: Math.max(0, Math.round(gap * 100) / 100), pad, align, justify }
         // uneven gaps (margins, auto margins, space-between): the smallest is the stack gap; the generator adds spacers
         if (gaps.some((g) => Math.abs(g - gap) > 1)) n.layout.gap = Math.max(0, Math.min(...gaps))
+        // flexible space (space-between/around, auto margins): widen the row and see which gaps grow with it
+        if (dir === 'row' && flex && el instanceof HTMLElement) {
+          const els = a.map((k) => (k.i >= 0 ? document.querySelector(`[data-jb-i~="${k.i}"]`) : null))
+          const space = (rs: DOMRect[]) => rs.slice(1).map((q, j) => q.left - rs[j].right)
+          if (els.every(Boolean)) {
+            const before = space(els.map((e) => e!.getBoundingClientRect())), was = [el.style.width, el.style.maxWidth]
+            el.style.maxWidth = 'none'; el.style.width = `${r.width + 120}px`
+            const after = space(els.map((e) => e!.getBoundingClientRect()))
+            el.style.width = was[0]; el.style.maxWidth = was[1]
+            a.forEach((k, j) => { if (j && after[j - 1] - before[j - 1] > 10) k.flexBefore = true })
+          } else if (/space-(between|around|evenly)/.test(s.justifyContent)) a.forEach((k, j) => { if (j) k.flexBefore = true })
+          if (a.some((k) => k.flexBefore)) n.layout.gap = parseFloat(s.columnGap) || 0
+        }
       }
     }
     return n

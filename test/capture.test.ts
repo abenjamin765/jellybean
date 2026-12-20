@@ -88,3 +88,23 @@ describe('capture + generate (fixture product, set in Inter)', () => {
     for (const v of Object.values(scores)) expect(v).toBeGreaterThan(0.96)
   })
 })
+
+describe('capture: flexible spacing (space-between, margin-left: auto)', () => {
+  it('rows become flexible spacers, so longer text and every state lay out without overflow', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'capture-flex-'))
+    const spec = await capture('test/fixtures/product/flex-space.html', { outDir: dir, components: { list: '.list' } })
+    const r = writeLibrary(spec, join(dir, 'lib'), { product: 'Larkspur' })
+    const mod = join(process.cwd(), 'out', `capture-flex-${process.pid}.ts`)
+    writeFileSync(mod, readFileSync(r.moduleFile, 'utf8').replace(/from '[./]+\/src\//g, "from '../src/"))
+    const lib = await import(mod)
+    const src = readFileSync(mod, 'utf8')
+    expect(src).toMatch(/width: 'fill', height: 1/) // a flexible spacer, not a measured 200-odd px gap
+    const rows = ['list.between', 'list.between-2', 'list.item']
+    for (const st of [undefined, 'hover', 'pressed']) {
+      const c = compile(production({ size: [600, 400], fonts: INTER, tail: 100,
+        stage: column({}, lib.List({ id: 'list', text: { 'list.between.by': 'Margarethe Okafor-Lindqvist' } })),
+        script: sequence(wait(10), ...(st ? rows.map((row) => state(`list.${row}`, st, { duration: 0 })) : [])) }), { baseDir: '.' })
+      expect(c.diagnostics.filter((d) => d.level === 'error' || d.code === 'overflow').map((d) => d.message)).toEqual([])
+    }
+  }, 60_000)
+})

@@ -175,6 +175,7 @@ pnpm generate dir/spec.json --product Name [--out dir/lib] [--fiction map.json] 
   - Each page also yields `backdrop.png` (the viewport with everything smaller than 60% of it made transparent). Each prop lists it as `pageBackdrop`.
   - **After-states:** drive the app (through its API or the page), then capture again with component names `base--state`. The manifest marks them `variantOf: { prop, state }`; join the two with `morph`.
   - List items (`li`, `tr`, row/listitem/option) get a `key`: `data-key`, `data-id`, a stable `id`, the link they open, else their text. So `morph(prop, prop--after)` removes, inserts and reorders rows instead of editing them in place.
+  - Flexible space in a row (`justify-content: space-between/around/evenly`, auto margins) is measured by widening the row in the browser; each gap that grows becomes a `width: 'fill'` spacer on top of the CSS gap, so longer text and every state lay out unedited.
   - Shrink-to-fit elements (as wide as with `width: max-content`: islands, pills, buttons) get no width, so a pixel of difference between our text metrics and the browser's can't overflow them. A fixed-height centred row drops its top/bottom padding.
   - `::before`/`::after` hairlines and inset ring shadows become borders; `letter-spacing`, centred and balanced wrapping (`text-wrap: balance`) are reproduced; screen-reader-only text is dropped.
   - Each factory takes `{ id, text: { 'part.path': '…' }, images: { slot: 'file.png' } }`.

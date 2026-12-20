@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Flexible spacing</title>
+<style>
+  @font-face { font-family: Inter; src: url(../../../assets/fonts/Inter-Regular.ttf); font-weight: 400; }
+  @font-face { font-family: Inter; src: url(../../../assets/fonts/Inter-SemiBold.ttf); font-weight: 600; }
+  body { margin: 0; background: #f3efe7; font: 16px/1.4 Inter, sans-serif; color: #2b2520; padding: 40px }
+  .list { width: 420px; background: #fffdf8; border-radius: 18px; padding: 20px }
+  .list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+  .list li { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 12px; background: #f6f0e4 }
+  .list li.between { justify-content: space-between }
+  .list li .push { margin-left: auto }
+  .list li:hover { background: #efe4cf }
+  .list li:active { background: #e6d6b8 }
+  .title { font-weight: 600 }
+  .by { color: #8a7a68; font-size: 14px }
+</style></head>
+<body><section class="list" aria-label="Reading list"><ul>
+  <li class="between" data-key="a"><span class="title">The Salt Road</span><span class="by">M. Okafor</span></li>
+  <li class="between" data-key="b"><span class="title">Small Hours</span><span class="by">J. Lindqvist</span></li>
+  <li data-key="c"><span class="title">A Field of Clocks</span><span class="by">2024</span><span class="by push">R. Duarte</span></li>
+</ul></section></body></html>

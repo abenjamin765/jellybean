@@ -183,6 +183,16 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 docs/api.md, docs/production-format.md, docs/assessment.md (what it simplifies / what remains hard, with the
 measurements).
 
+**Design-tool cursor + touch** (branch `design-tool`)
+- `cursor.draw(t)` drags a box out from its top-left (box corner locked to the cursor); `cursor.round(t, r)` pulls the
+  corner-radius handle (cursor sampled onto the handle); `selection(id, of, {handles, size, radius})` is chrome that
+  follows its target every frame: outline, corner handles, live "W × H" label, radius handle; on text it hugs the
+  characters typed so far. Generic look, no product branding.
+- `cursor.shape('arrow' | 'cross' | 'text' | 'touch')`: crosshair, I-beam, and a fingertip indicator for phone films.
+  `cursor.click(t, { hold })` is a long-press; `{ pulse }` sends a ring out from the press (on by default for touch).
+- `examples/design.ts` (rectangle → radius → text), `examples/touch.ts` (portrait tap + long-press); `test/design.test.ts`.
+- Not yet: pinch (two fingers), swipe/scroll without a carried object, sketch → wireframe → mockup.
+
 ## Verified capabilities (evidence)
 
 - **Images** (`test/images.test.ts`, fixtures generated with sharp): cover crops to the centre, contain letterboxes, fill stretches, radius rounds, `Avatar` is a circle (pixel checks on the resvg export); the browser player, served from a `publish` folder, matches the export at SSIM 0.9994; standalone SVG frames embed data URIs; URLs, absolute paths, `..`, data URIs, SVG and WebP sources are rejected; a missing file warns.

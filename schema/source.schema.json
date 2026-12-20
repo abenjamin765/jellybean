@@ -139,6 +139,12 @@
               "const": "click",
               "type": "string"
             },
+            "hold": {
+              "$ref": "#/definitions/Ms"
+            },
+            "pulse": {
+              "type": "boolean"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -298,13 +304,59 @@
             "duration": {
               "$ref": "#/definitions/Ms"
             },
+            "shape": {
+              "$ref": "#/definitions/CursorShape"
+            },
             "visible": {
               "type": "boolean"
             }
           },
           "required": [
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "const": "draw",
+              "type": "string"
+            },
+            "duration": {
+              "$ref": "#/definitions/Ms"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": [
             "action",
-            "visible"
+            "target"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "const": "round",
+              "type": "string"
+            },
+            "duration": {
+              "$ref": "#/definitions/Ms"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            },
+            "to": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "action",
+            "target",
+            "to"
           ],
           "type": "object"
         },
@@ -372,6 +424,16 @@
           "type": "object"
         }
       ]
+    },
+    "CursorShape": {
+      "description": "`touch`: a fingertip indicator for phone films (tap = click, long-press = click with `hold`, swipe = drag).",
+      "enum": [
+        "arrow",
+        "cross",
+        "text",
+        "touch"
+      ],
+      "type": "string"
     },
     "Direction": {
       "additionalProperties": false,
@@ -542,6 +604,31 @@
             "$ref": "#/definitions/Node"
           },
           "type": "array"
+        },
+        "chrome": {
+          "additionalProperties": false,
+          "description": "Design-tool selection chrome drawn around another node (`of`), following its box every frame: an outline, optional corner handles, a live \"W × H\" size label and a corner-radius handle. On a text node the outline hugs the characters shown so far. The node's own box is ignored.",
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/Color"
+            },
+            "handles": {
+              "type": "boolean"
+            },
+            "of": {
+              "$ref": "#/definitions/Target"
+            },
+            "radius": {
+              "type": "boolean"
+            },
+            "size": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "of"
+          ],
+          "type": "object"
         },
         "clip": {
           "type": "boolean"

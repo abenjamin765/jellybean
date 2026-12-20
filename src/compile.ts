@@ -110,8 +110,9 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const retargets = new Set<Segment>()
   const cameraFit = new Set<Segment>() // camera fits may be taken over by the camera following their targets' layout
   const tracking = new Set<Segment>() // …and that tracking may be taken over by the next camera cue
+  const interrupts = new Set<Segment>() // set({ interrupt: true }) takes over a move still running on its track
   // camera.fit keeps framing its targets (the union of their boxes) until the next camera cue
-  type Follow = { nodes: Resolved[]; pad: number; maxZoom: number; area?: [number, number, number, number] }
+  type Follow = { nodes: Resolved[]; pad: number; maxZoom: number; area?: [number, number, number, number]; cover?: boolean }
   let follow: Follow | undefined
   const fits: { nodes: Resolved[]; t: number; d: number; path: string }[] = []
   const framing = (f: Follow, geomOf: (n: Resolved) => { box: Box; hidden?: boolean }) => {
@@ -121,7 +122,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h))
     // frame into `area` (a screen rect, default the whole frame): fit its size, put the targets at its centre
     const [ax, ay, aw, ah] = f.area ?? [0, 0, W, H]
-    const zoom = Math.min(f.maxZoom, aw / (x1 - x0 + f.pad * 2), ah / (y1 - y0 + f.pad * 2))
+    const kx = aw / (x1 - x0 + f.pad * 2), ky = ah / (y1 - y0 + f.pad * 2)
+    const zoom = Math.min(f.maxZoom, f.cover ? Math.max(kx, ky) : Math.min(kx, ky)) // cover: fill the area, cropping the targets' longer side
     return { cx: (x0 + x1) / 2 - (ax + aw / 2 - W / 2) / zoom, cy: (y0 + y1) / 2 - (ay + ah / 2 - H / 2) / zoom, zoom }
   }
   const retargetable = <A extends unknown[], R>(f: (...a: A) => R) => (...a: A): R => { const was = retargeting; retargeting = true; try { return f(...a) } finally { retargeting = was } }
@@ -579,7 +581,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const prop = isActor ? cue.prop : SET_ALIAS[cue.prop] ?? cue.prop
         const known = node.id === 'camera' ? CAMERA_PROPS : isActor ? CURSOR_PROPS : NODE_PROPS
         if (!known.includes(prop)) { err('set-prop', `set: "${cue.prop}" is not an animatable property of ${node.id === 'camera' || node.id === 'cursor' ? node.id : 'a node'}; one of ${known.join(', ')}`, path); return t + d }
-        write(node.id, prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
+        const s = write(node.id, prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
+        if (cue.interrupt) interrupts.add(s)
         return t + d
       }
       case 'cursor': {
@@ -648,7 +651,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           const areaNode = typeof cue.area === 'string' ? target(cue.area, path) : undefined
           if (typeof cue.area === 'string' && !areaNode) return t
           const ab = areaNode && geom(areaNode, t).box
-          follow = { nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? 2, area: ab ? [ab.x, ab.y, ab.w, ab.h] : cue.area as Follow['area'] }
+          follow = { cover: cue.cover, nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? (cue.cover ? 100 : 2), area: ab ? [ab.x, ab.y, ab.w, ab.h] : cue.area as Follow['area'] }
           view = framing(follow, (n) => geom(n, t + d)) // frame where the targets will be when the move lands
         }
         for (const [prop, to] of Object.entries(view)) cameraFit.add(write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id))
@@ -683,7 +686,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   // Finalize: sort, reject overlapping writes, and fill each segment's `from` with the value before it.
   for (const [key, tr] of Object.entries(tracks)) {
     // stable: segments starting together keep compile order, so the later write takes over
-    const handsOff = (prev: Segment, s: Segment) => (retargets.has(s) && (retargets.has(prev) || cameraFit.has(prev))) || (cameraFit.has(s) && (tracking.has(prev) || (cameraFit.has(prev) && s.t0 > prev.t0))) // a later camera cue may take over a camera move still running, from wherever it is
+    const handsOff = (prev: Segment, s: Segment) => (interrupts.has(s) && s.t0 > prev.t0) || (retargets.has(s) && (retargets.has(prev) || cameraFit.has(prev))) || (cameraFit.has(s) && (tracking.has(prev) || (cameraFit.has(prev) && s.t0 > prev.t0))) // a later camera cue may take over a camera move still running, from wherever it is
     tr.segments.sort((a, b) => a.t0 - b.t0 || (handsOff(a, b) || handsOff(b, a) ? 0 : a.t1 - b.t1))
     tr.segments.forEach((s, i) => {
       const prev = tr.segments[i - 1]

@@ -4,7 +4,7 @@ import { compile } from '../src/compile'
 import { evaluate } from '../src/timeline'
 import { renderSVG } from '../src/render-svg'
 import { renderAudio } from '../src/audio'
-import { at, group, parallel, production, rect, set, sound, text, wait } from '../src/author'
+import { at, group, parallel, production, rect, sequence, set, sound, text, wait } from '../src/author'
 import { INTER } from '../src/props'
 
 const film = (script: Parameters<typeof production>[0]['script'], stage = group({ id: 'g' }, rect({ id: 'r', x: 10, y: 10, width: 50, height: 50, fill: '#f00', blur: 4 }), text({ id: 'clock', x: 10, y: 80, text: '3:01', font: { size: 20 } }))) =>
@@ -116,5 +116,35 @@ describe('after 05, part 2', () => {
     const v = evaluate(c, 500).values
     expect(v['camera:zoom']).toBeCloseTo(2) // √(1·4), not 2.5
     expect(v['camera:cx']).toBeCloseTo(100 + 100 * ((1 / 2 - 1) / (1 / 4 - 1)))
+  })
+})
+
+describe('after 06 (Somewhere else)', () => {
+  it('camera.fit with cover fills the frame with the target, cropping its longer side', async () => {
+    const { camera } = await import('../src/author')
+    const stage = group({ id: 'g' }, rect({ id: 'pic', x: 50, y: 30, width: 40, height: 40, fill: '#000' }))
+    const fit = film(camera.fit('pic', { pad: 0, maxZoom: 10, duration: 0 }), stage), cover = film(camera.fit('pic', { pad: 0, cover: true, duration: 0 }), stage)
+    expect(evaluate(fit, 10).values['camera:zoom']).toBeCloseTo(3) // 120 / 40: fits the height
+    expect(evaluate(cover, 10).values['camera:zoom']).toBeCloseTo(5) // 200 / 40: fills the width
+  })
+})
+
+describe('after 07 (Everything finds its place)', () => {
+  it('set({ interrupt }) takes over a move still running, from wherever it is; without it, a conflict', () => {
+    const r = rect({ id: 'r', x: 10, y: 10, width: 20, height: 20, fill: '#000' })
+    const drift = set('r', 'tx', 100, { duration: 1000, ease: 'linear' })
+    const late = (o: { interrupt?: boolean }) => film(parallel(drift, sequence(wait(500), set('r', 'tx', 0, { duration: 500, ease: 'linear', ...o }))), group({ id: 'g' }, r))
+    expect(late({}).diagnostics.map((d) => d.code)).toContain('conflict')
+    const c = late({ interrupt: true })
+    expect(evaluate(c, 500).values['r:tx']).toBeCloseTo(50)
+    expect(evaluate(c, 750).values['r:tx']).toBeCloseTo(25)
+    expect(evaluate(c, 1000).values['r:tx']).toBeCloseTo(0)
+  })
+})
+
+describe('during 08 (That song)', () => {
+  it('a sound with lp is muffled: less high-frequency energy than the same sound without', () => {
+    const hf = (lp?: number) => { const pcm = renderAudio({ duration: 400, audio: [{ t: 0, voice: 'hat', gain: 1, wet: 0, ...(lp ? { lp } : {}) }] }); let e = 0; for (let i = 2; i < pcm.length; i += 2) e += (pcm[i] - pcm[i - 2]) ** 2; return e }
+    expect(hf(800)).toBeLessThan(hf() * 0.2)
   })
 })

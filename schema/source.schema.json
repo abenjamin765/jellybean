@@ -389,6 +389,9 @@
             "ease": {
               "$ref": "#/definitions/Ease"
             },
+            "interrupt": {
+              "type": "boolean"
+            },
             "prop": {
               "type": "string"
             },
@@ -555,6 +558,9 @@
                   "$ref": "#/definitions/Target"
                 }
               ]
+            },
+            "cover": {
+              "type": "boolean"
             },
             "duration": {
               "$ref": "#/definitions/Ms"

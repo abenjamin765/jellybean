@@ -82,7 +82,7 @@ export function evaluate(c: Compiled, t: number): Frame {
 
 /** The segment of a track running at t, if any. */
 function running(track: Track | undefined, t: number): Segment | undefined {
-  const s = track?.segments.findLast((x) => x.t0 <= t)
+  const s = track?.segments.filter((x) => x.t0 <= t).pop()
   return s && t < s.t1 && s.ease !== 'step' ? s : undefined
 }
 /** A camera zoom changes geometrically (each moment scales by the same factor, so a long pull doesn't rush its start

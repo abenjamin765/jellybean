@@ -83,6 +83,7 @@ export function renderAudio(c: Pick<Compiled, 'duration' | 'audio'>, seed = 1): 
   ;(c.audio ?? []).forEach((e, k) => {
     const v = VOICES[e.voice], hz = v.hz * 2 ** ((e.note ?? 0) / 12)
     const s = voice(e.voice, hz, Math.round(((e.ms ?? v.ms) / 1000) * RATE), rng(seed * 7919 + k))
+    if (e.lp) { const a = 1 - Math.exp(-2 * Math.PI * e.lp / RATE); let y1 = 0, y2 = 0; for (let i = 0; i < s.length; i++) { y1 += a * (s[i] - y1); y2 += a * (y1 - y2); s[i] = y2 } }
     const g = v.gain * (e.gain ?? 1), pan = e.pan ?? 0, gl = g * Math.cos((pan + 1) * Math.PI / 4), gr = g * Math.sin((pan + 1) * Math.PI / 4)
     const at = Math.round((e.t / 1000) * RATE), wet = e.wet ?? 0.25
     for (let i = 0; i < s.length && at + i < n; i++) { if (at + i < 0) continue; L[at + i] += s[i] * gl; R[at + i] += s[i] * gr; send[at + i] += s[i] * g * wet }

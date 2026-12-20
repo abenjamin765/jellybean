@@ -146,3 +146,77 @@ travels back through the years until that picture fills the frame, on one quiet 
   (`cx`/`cy` with the same start and end) travels in step with 1/zoom. The film's two big moves are now one cue each.
   This changes every film's camera slightly (fits now pan in step with their zoom).
 - Text and paths wholly outside the frame aren't drawn, which fixed the blank frames.
+
+## 06 · Somewhere else (stays listing, depth)
+
+**What it is.** About 13 s, rendered in depth. A listing card for an invented A-frame cabin sits among two ghosted
+neighbours. The camera walks into its photograph until the photo fills the frame, then the picture comes apart into
+planes (sky, hills, the cabin, a stand of firs, near grasses) and the camera drifts in among them with a slight orbit,
+the way a photograph becomes a place. It pulls back out to the card, which settles into its row.
+
+**Hard or missing**
+- **`camera.fit` can only contain.** A 4:3 photo in a 16:9 frame always left bars at the sides. To "step into" a
+  picture the camera has to cover it, cropping the long side. I computed the zoom by hand (W/PW × 1.06).
+- **Planes need to stay inside the photo frame.** Each depth layer is clipped to the photo rect so nothing spills
+  onto the card while the planes separate. That worked, but the near plane passes through the camera at the deepest
+  point, so its z had to be tuned by eye.
+- **Depth is still slow.** About 600 ms a frame in software WebGL; a 13 s film takes several minutes. Fine for
+  finals, painful for iteration, so I worked on the flat sheet and rendered depth once.
+
+**Engine changes (before film 07)**
+- **`camera.fit(target, { cover: true })`** fills the frame with the target and crops its longer side (the max of
+  the two zoom ratios instead of the min). The film keeps its hand-built zoom (the depth render was already
+  done), but that move is now one cue for anyone else.
+
+## 07 · Everything finds its place (block editor)
+
+**What it is.** 13.5 s, flat. Fragments of an invented travel page ("Weekend in Lisbon": a callout, three to-dos, a
+tiled picture, a quote) float apart at different scales, with distant ones softly blurred. A cursor picks up the
+heading by its six-dot handle and sets it at the top; the others respond and fall into place one by one, each with a
+rising note, while the camera comes closer. The cursor drags the last to-do to the top of the list, it ticks, and its
+neighbours make room. Then silence for two seconds before the signature.
+
+**Hard or missing**
+- **Moves couldn't be interrupted.** Every fragment drifts slowly while it waits, and is then called into place.
+  The engine treated the drift and the settle as two cues fighting over `tx`, so I had to give each drift an
+  exact end time that matched its settle's start. That's bookkeeping, and any retime broke it. Real interfaces
+  interrupt motion all the time.
+- **Draw order during a carry.** The heading passes under other fragments while it's carried. I moved fragments out
+  of its path instead; `order` is static, so it can't be raised for the duration of a drag.
+- `morph` between two keyed pages did "the others make room" in one cue, with no extra work. The block reorder
+  was the easiest part of the film.
+
+**Engine changes (before film 08)**
+- **`set(..., { interrupt: true })`** takes over a move still running on the same property, from wherever it is at
+  that moment, instead of reporting a conflict. Overlaps without it are still errors. The film's drifts now just run
+  long and the settles take over.
+
+## 08 · That song (song recognition)
+
+**What it is.** 13.9 s, flat. In the dark, an unfamiliar song plays as if through a wall. A small white disc with a
+five-bar glyph appears; a fingertip presses it. Rings leave it on every beat, the glyph moves with the music, and
+thirty-odd fragments of sound (small bars and dots, the farthest softly blurred) gather around it and twinkle with
+the rhythm. The rings reverse and draw in, the fragments fall into the disc, and the song stops. Half a second of
+silence. The disc opens into invented artwork ("Paper Moons", Oda Wren), the blue light turns warm, and the same
+song returns close and full: pads, bass, a plucked counter-line, kick and hats.
+
+**Hard or missing**
+- **No way to make a sound distant.** The whole idea is a song heard from across a room that then comes into focus.
+  Every voice was bright and present; gain and reverb alone just made it quieter, not farther. I added a low-pass
+  to sounds during the film (see below). The spectrogram now shows the change clearly: dull until 6 s, open after.
+- **Clicks already press their target.** My own "press" on the button collided with the one `cursor.click` does.
+  The conflict error made that clear at once, but the helper's docs don't say it.
+- **Clicks couldn't carry a sound.** The cue type supported a sound at the moment of impact, but the cursor helpers
+  didn't let you pass one, so I spread a raw object into the cue.
+- **Repeats are loops by hand.** Pulses on every beat, a flicker on every third beat per fragment, the glyph's bounce:
+  each is an array map over a beat list I computed myself, and the same tempo lives separately in the music code.
+  It works, and it reads fine, but a shared beat grid would remove a class of off-by-one timing.
+- **Resizes grow from the top-left.** The disc opening into the artwork reads as "opening" only because it's quick;
+  a state transition can't anchor at the centre.
+
+**Engine changes (before film 09)**
+- **`lp` on any sound:** a low-pass cutoff in Hz (two one-pole stages), for muffled or far-away sound.
+- **Cursor `move`, `click` and `drag` take `sound`**, placed at the moment of impact.
+- Fixed a type error I introduced in film 05 (`findLast` isn't in the project's target library).
+
+**Still open:** a shared beat grid for picture and music; centre-anchored resizes.

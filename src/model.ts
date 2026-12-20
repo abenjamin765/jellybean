@@ -181,22 +181,23 @@ export type ActionCue =
   | { action: 'morph'; target: Target; to: Target; duration?: Ms; ease?: Ease }
   /** Press on `target`, carry it to `to` and release; with `carry`, the object morphs into `to` on the way. */
   | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'drag'; target: Target; to: Target; carry?: boolean; duration?: Ms }
-  | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
+  | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease; /** Take over from an earlier move on the same property that is still running, from wherever it is at this cue's start (instead of a conflict). */ interrupt?: boolean }
   /** Show or hide the cursor actor (fades over `duration`, default 250 ms), or change its shape. */
   | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'cursor'; visible?: boolean; shape?: CursorShape; duration?: Ms }
   /** Design tool: press at the target's top-left and drag out its box (it grows from nothing under the cursor). */
   | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'draw'; target: Target; duration?: Ms }
   /** Design tool: grab the corner-radius handle (top-left) and drag it until the corners have radius `to`. */
   | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'round'; target: Target; to: number; duration?: Ms }
-  | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; /** WebGL only: orbit the camera around what it frames (degrees; yaw turns left/right, pitch tilts up/down). Flat in SVG. */ yaw?: number; pitch?: number; duration?: Ms; ease?: Ease }
+  | { action: 'camera'; /** Fill the frame with the target (crop it) instead of fitting it inside: a picture that grows until its edges are gone. */ cover?: boolean; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; /** WebGL only: orbit the camera around what it frames (degrees; yaw turns left/right, pitch tilts up/down). Flat in SVG. */ yaw?: number; pitch?: number; duration?: Ms; ease?: Ease }
   /** A sound at this point of the script (takes no time). */
   | { action: 'sound' }
 
 /** Synthesized voices (src/audio.ts): original, generated from math and a seed. */
 export type Voice = 'tick' | 'tap' | 'pop' | 'thock' | 'pluck' | 'bell' | 'kick' | 'hat' | 'sub' | 'pad' | 'swell' | 'keys'
 /** A voice, or a voice with `note` (semitones from its base pitch), `gain` (×), `pan` (−1…1), `ms` (length), `wet` (reverb send 0…1), `delay` (ms after the hit). */
-export type Sound = Voice | { voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number; delay?: Ms }
-export interface AudioEvent { t: Ms; voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number }
+/** `lp`: a low-pass cutoff in Hz (two one-pole stages), for sound that's muffled or far away. */
+export type Sound = Voice | { voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number; delay?: Ms; lp?: number }
+export interface AudioEvent { t: Ms; voice: Voice; note?: number; gain?: number; pan?: number; ms?: Ms; wet?: number; lp?: number }
 
 export interface Source {
   version: 1

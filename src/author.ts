@@ -47,7 +47,7 @@ export const hide = (t: Targetish, o: { duration?: number } = {}): Cue => ({ act
 export const type = (t: Targetish, text: string, o: { interval?: number; score?: ScoreMark[] } = {}): Cue => ({ action: 'type', target: tid(t), text, ...o })
 export const state = (t: Targetish, name: string, o: { duration?: number } = {}): Cue => ({ action: 'state', target: tid(t), state: name, ...o })
 export const morph = (from: Targetish, to: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'morph', target: tid(from), to: tid(to), ...o })
-export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
+export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease; interrupt?: boolean } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
 /** Draw a path's stroke on from its start (its `trim` from 0 to 1). */
 export const trace = (t: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => sequence(set(t, 'trim', 0), set(t, 'trim', 1, { duration: o.duration ?? 900, ease: o.ease ?? 'inOut' }))
 /** Draw attention to a target with a ring (its stroke), or take the ring away (`on: false` removes the stroke:
@@ -56,10 +56,11 @@ export const highlight = (t: Targetish, o: { on?: boolean; color?: string; width
   o.on === false
     ? parallel(set(t, 'strokeWidth', 0, { duration: o.duration ?? 250 }), { seq: [wait(o.duration ?? 250), set(t, 'stroke', 'none')] })
     : parallel(set(t, 'stroke', o.color ?? '{{accent}}'), set(t, 'strokeWidth', o.width ?? 3, { duration: o.duration ?? 250 }))
+/** Cursor moves, clicks and drags take a `sound`, placed at their moment of impact (a click's press). */
 export const cursor = {
-  move: (t: Targetish, o: { duration?: number; who?: string } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
-  click: (t: Targetish, o: { hold?: number; pulse?: boolean; who?: string } = {}): Cue => ({ action: 'click', target: tid(t), ...o }),
-  drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number; who?: string } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
+  move: (t: Targetish, o: { duration?: number; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
+  click: (t: Targetish, o: { hold?: number; pulse?: boolean; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'click', target: tid(t), ...o }),
+  drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
   hide: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: false, ...o }),
   show: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
   /** Arrow, crosshair (drawing) or I-beam (text). Switches at once. */
@@ -73,7 +74,7 @@ export const cursor = {
 export const selection = (id: string, of: Targetish, o: { handles?: boolean; size?: boolean; radius?: boolean; color?: string; opacity?: number } = {}): Node =>
   ({ type: 'group', id, opacity: o.opacity, chrome: { of: tid(of), handles: o.handles ?? true, size: o.size ?? true, radius: o.radius, color: o.color } })
 export const camera = {
-  fit: (t: Targetish | Targetish[], o: { pad?: number; maxZoom?: number; area?: [number, number, number, number] | Targetish; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o, area: o.area === undefined || Array.isArray(o.area) ? o.area as [number, number, number, number] | undefined : tid(o.area) }),
+  fit: (t: Targetish | Targetish[], o: { cover?: boolean; pad?: number; maxZoom?: number; area?: [number, number, number, number] | Targetish; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o, area: o.area === undefined || Array.isArray(o.area) ? o.area as [number, number, number, number] | undefined : tid(o.area) }),
   reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
   /** WebGL depth: turn the camera around what it frames (degrees). Flat (no effect) in the SVG renderer. */
   orbit: (o: { yaw?: number; pitch?: number; duration?: number; ease?: Ease }): Cue => ({ action: 'camera', ...o }),

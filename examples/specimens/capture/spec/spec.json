@@ -1,6 +1,6 @@
 {
  "source": "examples/specimens/capture/page.html",
- "captured": "2026-12-20T03:40:10.471Z",
+ "captured": "2026-12-20T04:59:50.058Z",
  "title": "Larkspur · Reading list",
  "viewport": [
   1280,
@@ -235,7 +235,7 @@
         "key": "a",
         "layout": {
          "dir": "row",
-         "gap": 224.09,
+         "gap": 12,
          "pad": [
           12,
           14,
@@ -300,6 +300,7 @@
           },
           "actions": [],
           "text": "M. Okafor",
+          "flexBefore": true,
           "children": []
          }
         ]
@@ -321,7 +322,7 @@
         "key": "b",
         "layout": {
          "dir": "row",
-         "gap": 226.99,
+         "gap": 12,
          "pad": [
           12,
           14,
@@ -386,6 +387,7 @@
           },
           "actions": [],
           "text": "J. Lindqvist",
+          "flexBefore": true,
           "children": []
          }
         ]
@@ -407,7 +409,7 @@
         "key": "c",
         "layout": {
          "dir": "row",
-         "gap": 205.68,
+         "gap": 12,
          "pad": [
           12,
           14,
@@ -472,6 +474,7 @@
           },
           "actions": [],
           "text": "R. Duarte",
+          "flexBefore": true,
           "children": []
          }
         ]

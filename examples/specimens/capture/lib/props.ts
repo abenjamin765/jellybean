@@ -16,16 +16,19 @@ export function List(o: { id?: string; text?: Partial<Record<"title" | "list.ite
       text({ id: "title", text: t("title", "Reading list"), font: { size: 20, weight: 700, lineHeight: 1.4 }, fill: "#2b2520" }),
       group({ width: 1, height: 14 }),
       column({ id: "list", width: 'fill', gap: 8 },
-        row({ kind: 'rect', id: "item", key: "a", states: { "hover": { "": {"fill":"#efe4cf"} }, "pressed": { "": {"fill":"#efe4cf"} } }, width: 420, gap: 219, pad: [12, 14, 12, 14], align: 'center', fill: "#f6f0e4", radius: 12 },
+        row({ kind: 'rect', id: "item", key: "a", states: { "hover": { "": {"fill":"#efe4cf"} }, "pressed": { "": {"fill":"#efe4cf"} } }, width: 'fill', gap: 12, pad: [12, 14, 12, 14], align: 'center', fill: "#f6f0e4", radius: 12 },
           text({ id: "title", text: t("list.item.title", "The Salt Road"), font: { size: 16, weight: 600, lineHeight: 1.4 }, fill: "#2b2520" }),
+          group({ width: 'fill', height: 1 }),
           text({ id: "by", text: t("list.item.by", "M. Okafor"), font: { size: 14, weight: 400, lineHeight: 1.4 }, fill: "#8a7a68" })
         ),
-        row({ kind: 'rect', id: "item-2", key: "b", states: { "hover": { "": {"fill":"#efe4cf"} }, "pressed": { "": {"fill":"#efe4cf"} } }, width: 420, gap: 221, pad: [12, 14, 12, 14], align: 'center', fill: "#f6f0e4", radius: 12 },
+        row({ kind: 'rect', id: "item-2", key: "b", states: { "hover": { "": {"fill":"#efe4cf"} }, "pressed": { "": {"fill":"#efe4cf"} } }, width: 'fill', gap: 12, pad: [12, 14, 12, 14], align: 'center', fill: "#f6f0e4", radius: 12 },
           text({ id: "title", text: t("list.item-2.title", "Small Hours"), font: { size: 16, weight: 600, lineHeight: 1.4 }, fill: "#2b2520" }),
+          group({ width: 'fill', height: 1 }),
           text({ id: "by", text: t("list.item-2.by", "J. Lindqvist"), font: { size: 14, weight: 400, lineHeight: 1.4 }, fill: "#8a7a68" })
         ),
-        row({ kind: 'rect', id: "item-3", key: "c", states: { "hover": { "": {"fill":"#efe4cf"} }, "pressed": { "": {"fill":"#efe4cf"} } }, width: 420, gap: 200, pad: [12, 14, 12, 14], align: 'center', fill: "#f6f0e4", radius: 12 },
+        row({ kind: 'rect', id: "item-3", key: "c", states: { "hover": { "": {"fill":"#efe4cf"} }, "pressed": { "": {"fill":"#efe4cf"} } }, width: 'fill', gap: 12, pad: [12, 14, 12, 14], align: 'center', fill: "#f6f0e4", radius: 12 },
           text({ id: "title", text: t("list.item-3.title", "A Field of Clocks"), font: { size: 16, weight: 600, lineHeight: 1.4 }, fill: "#2b2520" }),
+          group({ width: 'fill', height: 1 }),
           text({ id: "by", text: t("list.item-3.by", "R. Duarte"), font: { size: 14, weight: 400, lineHeight: 1.4 }, fill: "#8a7a68" })
         )
       ),

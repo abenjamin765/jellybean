@@ -1,7 +1,7 @@
 // Compile every gallery specimen (examples/specimens/*.ts) for the website, with the player and fonts.
 //   tsx scripts/specimens.ts <out dir>
 // Writes <out>/<name>.json (and <name>.<variant>.json), <out>/specimens.json (titles, lines, cues, durations),
-// <out>/player.js and the fonts and images the films use. Fails on any compile error or warning.
+// <out>/hero.json (examples/hello.ts), <out>/player.js and the fonts and images the films use. Fails on any compile error or warning.
 import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -37,8 +37,11 @@ for (const name of ORDER) {
   })
   manifest.push({ name, title: mod.meta.title, line: mod.meta.line, cue: mod.meta.cue, films })
 }
+// the landing page's hero: the getting-started example, as the docs show it
+emit('hero', compile((await import(pathToFileURL(resolve('examples/hello.ts')).href)).default as Source, { baseDir }))
 writeFileSync(join(out, 'specimens.json'), JSON.stringify(manifest, null, 2) + '\n')
 writeFileSync(join(out, 'player.js'), await playerBundle())
+assets.add('assets/fonts/LICENSE-Inter.txt') // the fonts' licence (SIL OFL) travels with them
 for (const s of assets) { mkdirSync(dirname(join(out, s)), { recursive: true }); copyFileSync(resolve(baseDir, s), join(out, s)) }
 console.log(`${manifest.length} specimens → ${out}`)
 if (failed) process.exit(1)

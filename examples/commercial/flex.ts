@@ -233,7 +233,7 @@ const picture = inTime(
   at(bt(14), withSound(reveal('end.mark.name', { from: 'scale', duration: 420 }), ['kick', p('sub', 0, 1)])),
   at(bt(14, 1), withSound(reveal('end.mark.dot', { from: 'scale', duration: 300 }), [p('bell', 7, 0.9), p('bell', 12, 0.4, { delay: 6 })])),
   at(bt(14, 2), reveal('end.tag', { by: 'word', from: 'fade', stagger: 60, duration: 400 })),
-  at(bt(15), reveal('end.npm', { from: 'scale', duration: 360 })),
+  at(bt(15), withSound(reveal('end.npm', { from: 'scale', duration: 360 }), [p('pop', 12, 0.5), p('pluck', 19, 0.3)])),
   at(bt(15, 1), reveal('end.url', { from: 'fade', duration: 360 })),
 )
 

@@ -69,6 +69,10 @@ export interface Node {
   fit?: 'cover' | 'contain' | 'fill'
   /** Text only: how the words are performed when revealed by word or typed (src/score.ts). The text stays plain text. */
   score?: ScoreMark[]
+  /** Design-tool selection chrome drawn around another node (`of`), following its box every frame: an outline,
+   *  optional corner handles, a live "W × H" size label and a corner-radius handle. On a text node the outline
+   *  hugs the characters shown so far. The node's own box is ignored. */
+  chrome?: { of: Target; handles?: boolean; size?: boolean; radius?: boolean; color?: Color }
   children?: Node[]
 }
 
@@ -143,6 +147,8 @@ export interface Segment { t0: Ms; t1: Ms; to: Value; ease: Ease; cue: string; f
 export interface Track { base: Value; segments: Segment[] }
 
 // ---- semantic choreography (serializable)
+/** `touch`: a fingertip indicator for phone films (tap = click, long-press = click with `hold`, swipe = drag). */
+export type CursorShape = 'arrow' | 'cross' | 'text' | 'touch'
 export type Target = string // 'search.field' — a node id path; anchors are the box center
 export type Cue =
   | { seq: Cue[] }
@@ -151,7 +157,7 @@ export type Cue =
   | { action: 'reveal'; target: Target; by?: 'node' | 'word'; from?: 'below' | 'fade' | 'scale'; duration?: Ms; stagger?: Ms }
   | { action: 'hide'; target: Target; duration?: Ms }
   | { action: 'move'; target: Target; duration?: Ms }
-  | { action: 'click'; target: Target }
+  | { action: 'click'; target: Target; /** Keep pressing this long (a long-press). */ hold?: Ms; /** A ring pulses out from the press (default: on for the touch cursor, off otherwise). */ pulse?: boolean }
   | { action: 'type'; target: Target; text: string; interval?: Ms; /** Cadence for this text (else the node's score). */ score?: ScoreMark[] }
   | { action: 'state'; target: Target; state: string; duration?: Ms }
   /** Shared-element transition: `target` (visible) becomes `to` (a different node, usually hidden). */
@@ -159,8 +165,12 @@ export type Cue =
   /** Press on `target`, carry it to `to` and release; with `carry`, the object morphs into `to` on the way. */
   | { action: 'drag'; target: Target; to: Target; carry?: boolean; duration?: Ms }
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
-  /** Show or hide the cursor actor (fades over `duration`, default 250 ms). */
-  | { action: 'cursor'; visible: boolean; duration?: Ms }
+  /** Show or hide the cursor actor (fades over `duration`, default 250 ms), or change its shape. */
+  | { action: 'cursor'; visible?: boolean; shape?: CursorShape; duration?: Ms }
+  /** Design tool: press at the target's top-left and drag out its box (it grows from nothing under the cursor). */
+  | { action: 'draw'; target: Target; duration?: Ms }
+  /** Design tool: grab the corner-radius handle (top-left) and drag it until the corners have radius `to`. */
+  | { action: 'round'; target: Target; to: number; duration?: Ms }
   | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; duration?: Ms; ease?: Ease }
 
 export interface Source {

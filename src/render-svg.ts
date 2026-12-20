@@ -8,6 +8,17 @@ const n3 = (v: number) => String(Math.round(v * 1000) / 1000)
 const at = (v: unknown) => esc(String(v))
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const CURSOR = 'M0 0 L0 22 L6 17 L10 26 L14 24 L10 15 L18 15 Z'
+// Other cursor shapes, drawn around the hotspot (0, 0): a dark line over a white halo, like system cursors.
+const lines = (d: string) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round"/>`
+const SHAPES: Record<string, (press: number) => string> = {
+  cross: () => lines('M-10 0H10M0 -10V10'),
+  text: () => lines('M-4 -11Q0 -11 0 -8V8Q0 11 -4 11M4 -11Q0 -11 0 -8M0 8Q0 11 4 11'),
+  touch: (p) => `<circle r="${n3(17 * (1 - 0.15 * p))}" fill="#fff" fill-opacity="${n3(0.55 + 0.25 * p)}" stroke="#111" stroke-opacity="0.28" stroke-width="1.5"/>`,
+}
+/** Where the corner-radius handle sits, as an inset from the top-left corner on both axes: the corner arc's centre,
+ *  but never closer to the corner than 12 px (so it can be grabbed at radius 0). Shared with the compiler, which
+ *  keeps the cursor on it. */
+export const radiusHandle = (w: number, h: number, r: number) => Math.max(12, Math.min(r, w / 2, h / 2))
 
 /** A node's box at this frame: its resolved box, or the interpolated one during a layout transition. */
 export function boxAt(n: Resolved, values: Record<string, Value>) {
@@ -88,6 +99,8 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
         defs.push(`<clipPath id="im-${at(n.id)}"><rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" ${corners(radius, w, h)}/></clipPath>`)
         body = `<image href="${at(o.href ? o.href(n.src) : n.src)}" x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" preserveAspectRatio="${par}" clip-path="url(#im-${at(n.id)})"/>`
       }
+    } else if (n.chrome) {
+      body = chrome(n.chrome)
     } else if (n.type === 'path' && n.d) {
       body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}/>`
     }
@@ -108,6 +121,31 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     return `<g id="${at(n.id)}"${attrs}>${body}${kids}</g>`
   }
 
+  /** Design-tool selection chrome around another node, following its box (or, for text, the characters shown). */
+  let byId: Map<string, Resolved> | undefined
+  const chrome = (ch: NonNullable<Resolved['chrome']>) => {
+    if (!byId) { byId = new Map(); const walk = (r: Resolved) => { byId!.set(r.id, r); r.children.forEach(walk) }; walk(c.scene) }
+    const t = byId.get(ch.of)
+    if (!t || num(`${t.id}:opacity`, t.opacity ?? 1) * num(`${t.id}:vis`, t.hidden ? 0 : 1) <= 0.001) return ''
+    let { x, y, w, h } = boxAt(t, v)
+    if (t.type === 'text' && t.advances && !t.wrap) w = Math.max(1, t.advances[Math.round(num(`${t.id}:chars`, t.graphemes!.length))] ?? w)
+    x += num(`${t.id}:tx`, 0), y += num(`${t.id}:ty`, 0)
+    const col = at(ch.color ?? '#2f80ed')
+    let out = `<rect x="${n3(x)}" y="${n3(y)}" width="${n3(w)}" height="${n3(h)}" fill="none" stroke="${col}" stroke-width="1.5"/>`
+    if (ch.radius) {
+      const o = radiusHandle(w, h, num(`${t.id}:radius`, t.radius ?? 0))
+      out += `<circle cx="${n3(x + o)}" cy="${n3(y + o)}" r="5" fill="#fff" stroke="${col}" stroke-width="1.5"/>`
+    }
+    if (ch.handles) for (const [hx, hy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]])
+      out += `<rect x="${n3(hx - 5)}" y="${n3(hy - 5)}" width="10" height="10" fill="#fff" stroke="${col}" stroke-width="1.5"/>`
+    if (ch.size) {
+      const label = `${Math.round(w)} × ${Math.round(h)}`, lw = label.length * 7.4 + 16 // ponytail: estimated width (no font metrics here); fine for digits
+      out += `<rect x="${n3(x + w / 2 - lw / 2)}" y="${n3(y + h + 10)}" width="${n3(lw)}" height="22" rx="5" ry="5" fill="${col}"/>` +
+        `<text x="${n3(x + w / 2)}" y="${n3(y + h + 25.5)}" font-family="${at(c.fonts[0]?.family ?? 'Inter')}" font-size="13" font-weight="500" fill="#fff" text-anchor="middle" xml:space="preserve">${label}</text>`
+    }
+    return out
+  }
+
   const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
   // screen-space layers (direct children of the stage) are drawn after the camera group, so it never moves them
   let scene = node({ ...c.scene, children: c.scene.children.filter((n) => !n.screen) })
@@ -122,9 +160,15 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
   const py = (num('cursor:y', c.cursor.start[1]) - cy) * z + H / 2
   const k = (H / 720) * 1.25 * (1 - 0.12 * num('cursor:press', 0))
   const cursorOpacity = num('cursor:opacity', 1)
-  const cursor = cursorOpacity > 0.001
-    ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}><path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>`
+  // click pulse: a ring out from the hotspot; the touch cursor's is a soft filled ripple
+  const pulse = num('cursor:pulse', 0), touch = v['cursor:shape'] === 'touch'
+  const ring = pulse > 0.001 && pulse < 0.999 && cursorOpacity > 0.001
+    ? `<circle cx="${n3(px)}" cy="${n3(py)}" r="${n3((H / 720) * (touch ? 17 + 22 * pulse : 4 + 20 * pulse))}" fill="${touch ? '#111' : 'none'}" fill-opacity="${n3(0.12 * (1 - pulse))}" stroke="${touch ? '#111' : '#2f80ed'}" stroke-opacity="${n3((touch ? 0.25 : 0.7) * (1 - pulse))}" stroke-width="${n3((H / 720) * 2)}"/>`
     : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${cursor}</svg>`
+  const shape = SHAPES[String(v['cursor:shape'] ?? 'arrow')] as ((p: number) => string) | undefined
+  const cursor = cursorOpacity > 0.001
+    ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(shape ? H / 720 * 1.25 : k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}>${shape ? shape(num('cursor:press', 0)) : `<path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`}</g>`
+    : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${ring}${cursor}</svg>`
 }
 

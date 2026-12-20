@@ -8,6 +8,8 @@ import { alignOffset, breakLines, visibleEnd } from './lines'
 import { DEFAULT_PROSODY, perform, revealStarts, typingDelay, wordSpans } from './score'
 import { bind, type ParamValues } from './params'
 import { sample } from './timeline'
+import { radiusHandle } from './render-svg'
+import { ease as easeAt } from './timeline'
 import { direct, resolveDirection, type Direction } from './direction'
 import { PAINT_PROPS, type Box, type Compiled, type Cue, type CueInfo, type Diagnostic, type Ease, type Resolved, type Segment, type Source, type StateOverride, type Track, type Value } from './model'
 
@@ -61,7 +63,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const cues: CueInfo[] = []
   const baseOf = (id: string, prop: string): Value => {
     if (id === 'camera') return prop === 'zoom' ? 1 : prop === 'cx' ? W / 2 : H / 2
-    if (id === 'cursor') return prop === 'x' ? start[0] : prop === 'y' ? start[1] : prop === 'opacity' ? 1 : 0
+    if (id === 'cursor') return prop === 'x' ? start[0] : prop === 'y' ? start[1] : prop === 'opacity' ? 1 : prop === 'shape' ? 'arrow' : 0
     const n = nodes.get(id)!
     if (prop === 'opacity') return n.opacity ?? 1
     if (prop === 'scale') return 1
@@ -279,6 +281,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   }
 
   let cursorShown = true
+  let shapeNow = 'arrow'
   const move = (to: number[], t: number, id: string, duration?: number, path = '') => {
     if (path && !cursorShown) diagnostics.push({ level: 'warning', code: 'hidden-cursor', message: `the cursor is hidden at ${Math.round(t)} ms but cue ${id} clicks or drags with it`, path })
     const dist = Math.hypot(to[0] - cursor[0], to[1] - cursor[1])
@@ -379,11 +382,16 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const node = target(cue.target, path)
         if (!node) return t
         const at = move(center(node, t, path), t, id, undefined, path) + 60
+        const hold = cue.hold ?? 0
         write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
-        write('cursor', 'press', { t0: at + 90, t1: at + 220, to: 0, ease: 'out' }, id)
+        write('cursor', 'press', { t0: at + 90 + hold, t1: at + 220 + hold, to: 0, ease: 'out' }, id)
         write(node.id, 'scale', { t0: at, t1: at + 90, to: 0.97, ease: 'out' }, id)
-        write(node.id, 'scale', { t0: at + 90, t1: at + 260, to: 1, ease: 'settle' }, id)
-        return at + 220
+        write(node.id, 'scale', { t0: at + 90 + hold, t1: at + 260 + hold, to: 1, ease: 'settle' }, id)
+        if (cue.pulse ?? shapeNow === 'touch') { // 0 → 1 drives a ring out from the hotspot (renderer), then rests at 0
+          write('cursor', 'pulse', { t0: at, t1: at + 450, to: 1, ease: 'out' }, id)
+          write('cursor', 'pulse', { t0: at + 450, t1: at + 450, to: 0, ease: 'step' }, id)
+        }
+        return at + 220 + hold
       }
       case 'type': {
         const node = target(cue.target, path)
@@ -479,10 +487,54 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         return t + d
       }
       case 'cursor': {
+        if (cue.shape) shapeNow = cue.shape
+        if (cue.shape) write('cursor', 'shape', { t0: t, t1: t, to: cue.shape, ease: 'step' }, id)
+        if (cue.visible === undefined) return t
         const d = cue.duration ?? 250
         cursorShown = cue.visible
         write('cursor', 'opacity', { t0: t, t1: t + d, to: cue.visible ? 1 : 0, ease: d ? 'inOut' : 'step' }, id, 1)
         return t + d
+      }
+      case 'draw': {
+        // press at the top-left corner, then the box grows under the cursor to its laid-out size
+        const node = target(cue.target, path)
+        if (!node) return t
+        const B = geom(node, t).box
+        const at = move([B.x, B.y], t, id, undefined, path) + 60
+        const d = cue.duration ?? 900
+        write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
+        write(node.id, 'opacity', { t0: at, t1: at, to: node.opacity ?? 1, ease: 'step' }, id, 0)
+        for (const p of ['bw', 'bh']) write(node.id, p, { t0: at, t1: at, to: 0, ease: 'step' }, id)
+        // x and y on different curves (a hand's arc); box corner and cursor share each curve, so they stay locked
+        write(node.id, 'bw', { t0: at + 1, t1: at + 1 + d, to: B.w, ease: motion }, id)
+        write(node.id, 'bh', { t0: at + 1, t1: at + 1 + d, to: B.h, ease: CURSOR_ARC }, id)
+        write('cursor', 'x', { t0: at + 1, t1: at + 1 + d, to: B.x + B.w, ease: motion }, id)
+        write('cursor', 'y', { t0: at + 1, t1: at + 1 + d, to: B.y + B.h, ease: CURSOR_ARC }, id)
+        cursor[0] = B.x + B.w, cursor[1] = B.y + B.h
+        write('cursor', 'press', { t0: at + 1 + d, t1: at + 131 + d, to: 0, ease: 'out' }, id)
+        return at + 131 + d
+      }
+      case 'round': {
+        // grab the radius handle and pull it in: the cursor stays on the handle (sampled, since the handle's
+        // position is not linear in the radius)
+        const node = target(cue.target, path)
+        if (!node) return t
+        const B = geom(node, t).box
+        const r0 = Number(sample(tracks[`${node.id}:radius`] ?? { base: node.radius ?? 0, segments: [] }, t))
+        const hp = (r: number) => { const o = radiusHandle(B.w, B.h, r); return [B.x + o, B.y + o] }
+        const at = move(hp(r0), t, id, undefined, path) + 60
+        const d = cue.duration ?? 800
+        write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
+        write(node.id, 'radius', { t0: at + 90, t1: at + 90 + d, to: cue.to, ease: motion }, id)
+        const steps = Math.ceil(d / 16)
+        for (let i = 1; i <= steps; i++) {
+          const [x, y] = hp(r0 + (cue.to - r0) * easeAt(motion, i / steps))
+          write('cursor', 'x', { t0: at + 90 + (d * (i - 1)) / steps, t1: at + 90 + (d * i) / steps, to: x, ease: 'linear' }, id)
+          write('cursor', 'y', { t0: at + 90 + (d * (i - 1)) / steps, t1: at + 90 + (d * i) / steps, to: y, ease: 'linear' }, id)
+        }
+        ;[cursor[0], cursor[1]] = hp(cue.to)
+        write('cursor', 'press', { t0: at + 90 + d, t1: at + 220 + d, to: 0, ease: 'out' }, id)
+        return at + 220 + d
       }
       case 'camera': {
         const d = cue.duration ?? 1100
@@ -505,6 +557,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     }
   }
 
+  for (const nd of [...nodes.values()]) if (nd.chrome) { const of = target(nd.chrome.of, `chrome ${nd.id}`); if (of) nd.chrome = { ...nd.chrome, of: of.id } }
   let end = run(script, 0, 'script')
 
   // A camera fit may land on something being revealed during or just after the move (the reveal is often

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { evaluate } from './timeline'
 import { renderSVG } from './render-svg'
-import { createMeasurer, type Measurer } from './text'
+import { createMeasurer, graphemes, type Measurer } from './text'
 import type { Compiled } from './model'
 
 // resvg matches fonts by the family name inside each file, not by the production's declared family (which the
@@ -84,7 +84,12 @@ export function renderStandaloneSVG(c: Compiled, t: number, baseDir: string): st
   const m = measurerOf(c, baseDir)
   return renderSVG(c, evaluate(c, t), { href: dataUri(baseDir) }).replace(
     /<text x="([^"]+)" y="([^"]+)" font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)"( font-style="italic")? (.*?) xml:space="preserve">(.*?)<\/text>/g,
-    (_, x, y, family, size, weight, italic, attrs, text) => `<path transform="translate(${x} ${y})" d="${m.outline(unesc(text), { family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal' })}" ${attrs}/>`)
+    (_, x, y, family, size, weight, italic, attrs, text) => {
+      const font = { family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' as const : 'normal' as const }
+      // centred runs (selection size labels): an outline starts at x, so shift it back by half its advance
+      const dx = attrs.includes('text-anchor="middle"') ? (m.advances(graphemes(unesc(text)), font).at(-1) ?? 0) / 2 : 0
+      return `<path transform="translate(${+x - dx} ${y})" d="${m.outline(unesc(text), font)}" ${attrs.replace(' text-anchor="middle"', '')}/>`
+    })
 }
 
 export interface VideoReport { file: string; frames: number; fps: number; durationMs: number; msPerFrame: number; totalMs: number }

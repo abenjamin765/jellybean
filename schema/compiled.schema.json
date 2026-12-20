@@ -382,6 +382,31 @@
           },
           "type": "array"
         },
+        "chrome": {
+          "additionalProperties": false,
+          "description": "Design-tool selection chrome drawn around another node (`of`), following its box every frame: an outline, optional corner handles, a live \"W × H\" size label and a corner-radius handle. On a text node the outline hugs the characters shown so far. The node's own box is ignored.",
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/Color"
+            },
+            "handles": {
+              "type": "boolean"
+            },
+            "of": {
+              "$ref": "#/definitions/Target"
+            },
+            "radius": {
+              "type": "boolean"
+            },
+            "size": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "of"
+          ],
+          "type": "object"
+        },
         "clip": {
           "type": "boolean"
         },
@@ -752,6 +777,9 @@
         }
       },
       "type": "object"
+    },
+    "Target": {
+      "type": "string"
     },
     "Track": {
       "additionalProperties": false,

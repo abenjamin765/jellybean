@@ -72,7 +72,10 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const cues: CueInfo[] = []
   const baseOf = (id: string, prop: string): Value => {
     if (id === 'camera') return prop === 'zoom' ? 1 : prop === 'cx' ? W / 2 : prop === 'yaw' || prop === 'pitch' ? 0 : H / 2
-    if (id === 'cursor') return prop === 'x' ? start[0] : prop === 'y' ? start[1] : prop === 'opacity' ? 1 : prop === 'shape' ? 'arrow' : 0
+    if (id === 'cursor' || id.startsWith('cursor.')) {
+      const st = id === 'cursor' ? start : src.cursors?.[id.slice(7)]?.start ?? start
+      return prop === 'x' ? st[0] : prop === 'y' ? st[1] : prop === 'opacity' ? (id === 'cursor' ? 1 : 0) : prop === 'shape' ? 'arrow' : 0
+    }
     const n = nodes.get(id)!
     if (prop === 'opacity') return n.opacity ?? 1
     if (prop === 'scale') return 1
@@ -319,7 +322,13 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   })
 
   const start: [number, number] = [W * 0.82, H * 0.86]
-  const cursor: [number, number] = [...start]
+  // cursor actors: the default one ('cursor') and any named in src.cursors ('cursor.<name>'), each with its own
+  // position, visibility and shape; a cue picks one with `who`
+  type Actor = { pos: [number, number]; shown: boolean; shape: string }
+  const actors = new Map<string, Actor>([['cursor', { pos: [...start], shown: true, shape: 'arrow' }]])
+  for (const [k, v] of Object.entries(src.cursors ?? {})) actors.set(`cursor.${k}`, { pos: [...(v.start ?? start)], shown: false, shape: 'arrow' })
+  let A = 'cursor', S = actors.get('cursor')!
+  let cursor = S.pos
   let n = 0
 
   // Targets resolve by exact id, else by a unique id suffix, so a prop's refs keep working
@@ -346,15 +355,13 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     return [g.box.x + g.box.w / 2, g.box.y + g.box.h / 2]
   }
 
-  let cursorShown = true
-  let shapeNow = 'arrow'
   const move = (to: number[], t: number, id: string, duration?: number, path = '') => {
-    if (path && !cursorShown) diagnostics.push({ level: 'warning', code: 'hidden-cursor', message: `the cursor is hidden at ${Math.round(t)} ms but cue ${id} clicks or drags with it`, path })
+    if (path && !S.shown) diagnostics.push({ level: 'warning', code: 'hidden-cursor', message: `the cursor is hidden at ${Math.round(t)} ms but cue ${id} clicks or drags with it`, path })
     const dist = Math.hypot(to[0] - cursor[0], to[1] - cursor[1])
     if (dist < 1) return t
     const d = duration ?? Math.min(1100, Math.max(450, 350 + dist * 0.6))
-    write('cursor', 'x', { t0: t, t1: t + d, to: to[0], ease: motion }, id)
-    write('cursor', 'y', { t0: t, t1: t + d, to: to[1], ease: CURSOR_ARC }, id)
+    write(A, 'x', { t0: t, t1: t + d, to: to[0], ease: motion }, id)
+    write(A, 'y', { t0: t, t1: t + d, to: to[1], ease: CURSOR_ARC }, id)
     cursor[0] = to[0], cursor[1] = to[1]
     return t + d
   }
@@ -415,6 +422,10 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   }
 
   const action = (cue: Exclude<Cue, { seq: Cue[] } | { par: Cue[] } | { wait: number }>, t: number, id: string, path: string): number => {
+    const who = 'who' in cue ? cue.who : undefined
+    A = who ? `cursor.${who}` : 'cursor'
+    if (!actors.has(A)) { err('unknown-cursor', `no cursor "${who}": name it in the production's cursors`, path); return t }
+    S = actors.get(A)!; cursor = S.pos
     switch (cue.action) {
       case 'sound': return t
       case 'reveal': {
@@ -460,13 +471,13 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const at = move(center(node, t, path), t, id, undefined, path) + 60
         const hold = cue.hold ?? 0
         hits.push(at)
-        write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
-        write('cursor', 'press', { t0: at + 90 + hold, t1: at + 220 + hold, to: 0, ease: 'out' }, id)
+        write(A, 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
+        write(A, 'press', { t0: at + 90 + hold, t1: at + 220 + hold, to: 0, ease: 'out' }, id)
         write(node.id, 'scale', { t0: at, t1: at + 90, to: 0.97, ease: 'out' }, id)
         write(node.id, 'scale', { t0: at + 90 + hold, t1: at + 260 + hold, to: 1, ease: 'settle' }, id)
-        if (cue.pulse ?? shapeNow === 'touch') { // 0 → 1 drives a ring out from the hotspot (renderer), then rests at 0
-          write('cursor', 'pulse', { t0: at, t1: at + 450, to: 1, ease: 'out' }, id)
-          write('cursor', 'pulse', { t0: at + 450, t1: at + 450, to: 0, ease: 'step' }, id)
+        if (cue.pulse ?? S.shape === 'touch') { // 0 → 1 drives a ring out from the hotspot (renderer), then rests at 0
+          write(A, 'pulse', { t0: at, t1: at + 450, to: 1, ease: 'out' }, id)
+          write(A, 'pulse', { t0: at + 450, t1: at + 450, to: 0, ease: 'step' }, id)
         }
         return at + 220 + hold
       }
@@ -547,36 +558,37 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const a = target(cue.target, path), b = target(cue.to, path)
         if (!a || !b) return t
         const at = move(center(a, t, path), t, id, undefined, path) + 60
-        write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
+        write(A, 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         const d = cue.duration ?? 1100
         const ease = motion
         const land = cue.carry ? morph(a, b, at + 90, d, ease, id, path) : at + 90 + d
         const [tx, ty] = center(b, land, path)
-        write('cursor', 'x', { t0: at + 90, t1: land, to: tx, ease }, id)
-        write('cursor', 'y', { t0: at + 90, t1: land, to: ty, ease }, id)
+        write(A, 'x', { t0: at + 90, t1: land, to: tx, ease }, id)
+        write(A, 'y', { t0: at + 90, t1: land, to: ty, ease }, id)
         cursor[0] = tx, cursor[1] = ty
-        write('cursor', 'press', { t0: land, t1: land + 130, to: 0, ease: 'out' }, id)
+        write(A, 'press', { t0: land, t1: land + 130, to: 0, ease: 'out' }, id)
         return land + 130
       }
       case 'set': {
         // 'camera' (cx, cy, zoom, yaw, pitch) and 'cursor' are actors, not nodes: set drives them directly
-        const node = cue.target === 'camera' || cue.target === 'cursor' ? { id: cue.target } : target(cue.target, path)
+        const isActor = cue.target === 'camera' || cue.target === 'cursor' || actors.has(cue.target)
+        const node = isActor ? { id: cue.target } : target(cue.target, path)
         if (!node) return t
         const d = cue.duration ?? 0
         if (node.id === 'camera') follow = undefined // a hand-driven camera stops tracking the last fit
-        const prop = node.id === 'camera' || node.id === 'cursor' ? cue.prop : SET_ALIAS[cue.prop] ?? cue.prop
-        const known = node.id === 'camera' ? CAMERA_PROPS : node.id === 'cursor' ? CURSOR_PROPS : NODE_PROPS
+        const prop = isActor ? cue.prop : SET_ALIAS[cue.prop] ?? cue.prop
+        const known = node.id === 'camera' ? CAMERA_PROPS : isActor ? CURSOR_PROPS : NODE_PROPS
         if (!known.includes(prop)) { err('set-prop', `set: "${cue.prop}" is not an animatable property of ${node.id === 'camera' || node.id === 'cursor' ? node.id : 'a node'}; one of ${known.join(', ')}`, path); return t + d }
         write(node.id, prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
         return t + d
       }
       case 'cursor': {
-        if (cue.shape) shapeNow = cue.shape
-        if (cue.shape) write('cursor', 'shape', { t0: t, t1: t, to: cue.shape, ease: 'step' }, id)
+        if (cue.shape) S.shape = cue.shape
+        if (cue.shape) write(A, 'shape', { t0: t, t1: t, to: cue.shape, ease: 'step' }, id)
         if (cue.visible === undefined) return t
         const d = cue.duration ?? 250
-        cursorShown = cue.visible
-        write('cursor', 'opacity', { t0: t, t1: t + d, to: cue.visible ? 1 : 0, ease: d ? 'inOut' : 'step' }, id, 1)
+        S.shown = cue.visible
+        write(A, 'opacity', { t0: t, t1: t + d, to: cue.visible ? 1 : 0, ease: d ? 'inOut' : 'step' }, id, 1)
         return t + d
       }
       case 'draw': {
@@ -586,16 +598,16 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const B = geom(node, t).box
         const at = move([B.x, B.y], t, id, undefined, path) + 60
         const d = cue.duration ?? 900
-        write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
+        write(A, 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         write(node.id, 'opacity', { t0: at, t1: at, to: node.opacity ?? 1, ease: 'step' }, id, 0)
         for (const p of ['bw', 'bh']) write(node.id, p, { t0: at, t1: at, to: 0, ease: 'step' }, id)
         // x and y on different curves (a hand's arc); box corner and cursor share each curve, so they stay locked
         write(node.id, 'bw', { t0: at + 1, t1: at + 1 + d, to: B.w, ease: motion }, id)
         write(node.id, 'bh', { t0: at + 1, t1: at + 1 + d, to: B.h, ease: CURSOR_ARC }, id)
-        write('cursor', 'x', { t0: at + 1, t1: at + 1 + d, to: B.x + B.w, ease: motion }, id)
-        write('cursor', 'y', { t0: at + 1, t1: at + 1 + d, to: B.y + B.h, ease: CURSOR_ARC }, id)
+        write(A, 'x', { t0: at + 1, t1: at + 1 + d, to: B.x + B.w, ease: motion }, id)
+        write(A, 'y', { t0: at + 1, t1: at + 1 + d, to: B.y + B.h, ease: CURSOR_ARC }, id)
         cursor[0] = B.x + B.w, cursor[1] = B.y + B.h
-        write('cursor', 'press', { t0: at + 1 + d, t1: at + 131 + d, to: 0, ease: 'out' }, id)
+        write(A, 'press', { t0: at + 1 + d, t1: at + 131 + d, to: 0, ease: 'out' }, id)
         return at + 131 + d
       }
       case 'round': {
@@ -608,16 +620,16 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const hp = (r: number) => { const o = radiusHandle(B.w, B.h, r); return [B.x + o, B.y + o] }
         const at = move(hp(r0), t, id, undefined, path) + 60
         const d = cue.duration ?? 800
-        write('cursor', 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
+        write(A, 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)
         write(node.id, 'radius', { t0: at + 90, t1: at + 90 + d, to: cue.to, ease: motion }, id)
         const steps = Math.ceil(d / 16)
         for (let i = 1; i <= steps; i++) {
           const [x, y] = hp(r0 + (cue.to - r0) * easeAt(motion, i / steps))
-          write('cursor', 'x', { t0: at + 90 + (d * (i - 1)) / steps, t1: at + 90 + (d * i) / steps, to: x, ease: 'linear' }, id)
-          write('cursor', 'y', { t0: at + 90 + (d * (i - 1)) / steps, t1: at + 90 + (d * i) / steps, to: y, ease: 'linear' }, id)
+          write(A, 'x', { t0: at + 90 + (d * (i - 1)) / steps, t1: at + 90 + (d * i) / steps, to: x, ease: 'linear' }, id)
+          write(A, 'y', { t0: at + 90 + (d * (i - 1)) / steps, t1: at + 90 + (d * i) / steps, to: y, ease: 'linear' }, id)
         }
         ;[cursor[0], cursor[1]] = hp(cue.to)
-        write('cursor', 'press', { t0: at + 90 + d, t1: at + 220 + d, to: 0, ease: 'out' }, id)
+        write(A, 'press', { t0: at + 90 + d, t1: at + 220 + d, to: 0, ease: 'out' }, id)
         return at + 220 + d
       }
       case 'camera': {
@@ -701,7 +713,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   for (const im of images) if (!existsSync(resolve(opts.baseDir, im))) diagnostics.push({ level: 'warning', code: 'missing-image', message: `image "${im}" not found in ${opts.baseDir}`, path: im })
   return {
     version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(opts.layout && { layout: opts.layout }), ...(dir && { direction: dir }), ...(loop && { loop: true as const }),
-    poster: src.poster ?? Math.round(end), scene, cursor: { start }, tracks, cues, diagnostics,
+    poster: src.poster ?? Math.round(end), scene, cursor: { start, ...(src.cursors && { named: Object.fromEntries(Object.entries(src.cursors).map(([k, v]) => [k, { color: v.color, label: v.label ?? k }])) }) }, tracks, cues, diagnostics,
     ...(audio.length && { audio: audio.sort((a, b) => a.t - b.t) }),
   }
 }

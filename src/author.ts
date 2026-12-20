@@ -57,17 +57,17 @@ export const highlight = (t: Targetish, o: { on?: boolean; color?: string; width
     ? parallel(set(t, 'strokeWidth', 0, { duration: o.duration ?? 250 }), { seq: [wait(o.duration ?? 250), set(t, 'stroke', 'none')] })
     : parallel(set(t, 'stroke', o.color ?? '{{accent}}'), set(t, 'strokeWidth', o.width ?? 3, { duration: o.duration ?? 250 }))
 export const cursor = {
-  move: (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
-  click: (t: Targetish, o: { hold?: number; pulse?: boolean } = {}): Cue => ({ action: 'click', target: tid(t), ...o }),
-  drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
-  hide: (o: { duration?: number } = {}): Cue => ({ action: 'cursor', visible: false, ...o }),
-  show: (o: { duration?: number } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
+  move: (t: Targetish, o: { duration?: number; who?: string } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
+  click: (t: Targetish, o: { hold?: number; pulse?: boolean; who?: string } = {}): Cue => ({ action: 'click', target: tid(t), ...o }),
+  drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number; who?: string } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
+  hide: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: false, ...o }),
+  show: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
   /** Arrow, crosshair (drawing) or I-beam (text). Switches at once. */
   shape: (shape: CursorShape): Cue => ({ action: 'cursor', shape, duration: 0 }),
   /** Design tool: drag out the target's box from its top-left corner (pair it with a `chrome` node to show the selection). */
-  draw: (t: Targetish, o: { duration?: number } = {}): Cue => ({ action: 'draw', target: tid(t), ...o }),
+  draw: (t: Targetish, o: { duration?: number; who?: string } = {}): Cue => ({ action: 'draw', target: tid(t), ...o }),
   /** Design tool: drag the corner-radius handle until the target's corners have radius `to`. */
-  round: (t: Targetish, to: number, o: { duration?: number } = {}): Cue => ({ action: 'round', target: tid(t), to, ...o }),
+  round: (t: Targetish, to: number, o: { duration?: number; who?: string } = {}): Cue => ({ action: 'round', target: tid(t), to, ...o }),
 }
 /** Design-tool selection chrome around `of`: outline, corner handles, live size label, radius handle. */
 export const selection = (id: string, of: Targetish, o: { handles?: boolean; size?: boolean; radius?: boolean; color?: string; opacity?: number } = {}): Node =>
@@ -80,7 +80,7 @@ export const camera = {
 }
 
 /** A production. Theme tokens (`theme.*` in props) are declared as color parameters with the default theme. */
-export function production(o: { size: [number, number]; fps?: number; background?: string; seed?: number; fonts: Font[]; stage: Node; script: Cue; tail?: number; loop?: boolean; poster?: number; params?: Source['params']; direction?: Source['direction']; layouts?: Source['layouts']; theme?: Partial<Theme> }): Source {
+export function production(o: { cursors?: Source['cursors']; size: [number, number]; fps?: number; background?: string; seed?: number; fonts: Font[]; stage: Node; script: Cue; tail?: number; loop?: boolean; poster?: number; params?: Source['params']; direction?: Source['direction']; layouts?: Source['layouts']; theme?: Partial<Theme> }): Source {
   const { theme: t, params, ...rest } = o
   const themeParams = Object.fromEntries(Object.entries({ ...THEME, ...t }).map(([k, v]) => [k, { type: 'color' as const, default: v }]))
   return { version: 1, fps: 60, background: '#ffffff', seed: 1, ...rest, params: { ...themeParams, ...params } }

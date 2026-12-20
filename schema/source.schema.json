@@ -163,6 +163,9 @@
             },
             "target": {
               "$ref": "#/definitions/Target"
+            },
+            "who": {
+              "type": "string"
             }
           },
           "required": [
@@ -199,6 +202,9 @@
             },
             "target": {
               "$ref": "#/definitions/Target"
+            },
+            "who": {
+              "type": "string"
             }
           },
           "required": [
@@ -358,6 +364,9 @@
             },
             "to": {
               "$ref": "#/definitions/Target"
+            },
+            "who": {
+              "type": "string"
             }
           },
           "required": [
@@ -439,6 +448,9 @@
             },
             "visible": {
               "type": "boolean"
+            },
+            "who": {
+              "type": "string"
             }
           },
           "required": [
@@ -471,6 +483,9 @@
             },
             "target": {
               "$ref": "#/definitions/Target"
+            },
+            "who": {
+              "type": "string"
             }
           },
           "required": [
@@ -507,6 +522,9 @@
             },
             "to": {
               "type": "number"
+            },
+            "who": {
+              "type": "string"
             }
           },
           "required": [
@@ -1351,6 +1369,33 @@
       "properties": {
         "background": {
           "$ref": "#/definitions/Color"
+        },
+        "cursors": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "$ref": "#/definitions/Color"
+              },
+              "label": {
+                "type": "string"
+              },
+              "start": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "required": [
+              "color"
+            ],
+            "type": "object"
+          },
+          "description": "More cursors (multiplayer): each a separate actor with its own colour and name tag, driven by cursor cues with `who: '<name>'` and addressed as `cursor.<name>` by `set`. They start hidden; `cursor.show({ who })` brings one in.",
+          "type": "object"
         },
         "direction": {
           "anyOf": [

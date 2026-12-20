@@ -81,3 +81,24 @@ describe('after 03 (Follow your curiosity)', () => {
     expect(z.from).not.toBe(c.tracks['camera:zoom'].segments[0].to) // it starts from mid-move, not from where the first move would have landed
   })
 })
+
+describe('after 04 (Better together)', () => {
+  it('named cursors: each its own actor, moved and clicked with who, drawn with its colour and name', async () => {
+    const { cursor, column, production: prod } = await import('../src/author')
+    const c = compile(prod({ size: [400, 300], fps: 30, fonts: INTER, cursors: { mika: { color: '#12a594', start: [10, 10] }, jo: { color: '#e8930c', label: 'Jo' } },
+      stage: column({ id: 'col', pad: 20, gap: 20 }, rect({ id: 'a', width: 60, height: 30, fill: '#ddd' }), rect({ id: 'b', width: 60, height: 30, fill: '#ddd' })),
+      script: parallel(cursor.show({ who: 'mika' }), cursor.click('a', { who: 'mika' }), cursor.show({ who: 'jo' }), cursor.move('b', { who: 'jo' })) }), { baseDir: '.' })
+    expect(c.diagnostics).toEqual([])
+    expect(c.tracks['cursor.mika:x']).toBeDefined()
+    expect(c.tracks['cursor.jo:y']).toBeDefined()
+    expect(c.tracks['cursor:x']).toBeUndefined() // the main cursor didn't move
+    const svg = renderSVG(c, evaluate(c, c.duration))
+    expect(svg).toContain('fill="#12a594"')
+    expect(svg).toContain('>mika<')
+    expect(svg).toContain('>Jo<')
+  })
+  it('an unknown cursor name is an error', async () => {
+    const { cursor } = await import('../src/author')
+    expect(film(cursor.move('r', { who: 'nobody' })).diagnostics.map((d) => d.code)).toContain('unknown-cursor')
+  })
+})

@@ -173,21 +173,21 @@ export type Cue =
 export type ActionCue =
   { action: 'reveal'; target: Target; by?: 'node' | 'word'; from?: 'below' | 'fade' | 'scale'; duration?: Ms; stagger?: Ms }
   | { action: 'hide'; target: Target; duration?: Ms }
-  | { action: 'move'; target: Target; duration?: Ms }
-  | { action: 'click'; target: Target; /** Keep pressing this long (a long-press). */ hold?: Ms; /** A ring pulses out from the press (default: on for the touch cursor, off otherwise). */ pulse?: boolean }
+  | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'move'; target: Target; duration?: Ms }
+  | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'click'; target: Target; /** Keep pressing this long (a long-press). */ hold?: Ms; /** A ring pulses out from the press (default: on for the touch cursor, off otherwise). */ pulse?: boolean }
   | { action: 'type'; target: Target; text: string; interval?: Ms; /** Cadence for this text (else the node's score). */ score?: ScoreMark[] }
   | { action: 'state'; target: Target; state: string; duration?: Ms }
   /** Shared-element transition: `target` (visible) becomes `to` (a different node, usually hidden). */
   | { action: 'morph'; target: Target; to: Target; duration?: Ms; ease?: Ease }
   /** Press on `target`, carry it to `to` and release; with `carry`, the object morphs into `to` on the way. */
-  | { action: 'drag'; target: Target; to: Target; carry?: boolean; duration?: Ms }
+  | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'drag'; target: Target; to: Target; carry?: boolean; duration?: Ms }
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
   /** Show or hide the cursor actor (fades over `duration`, default 250 ms), or change its shape. */
-  | { action: 'cursor'; visible?: boolean; shape?: CursorShape; duration?: Ms }
+  | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'cursor'; visible?: boolean; shape?: CursorShape; duration?: Ms }
   /** Design tool: press at the target's top-left and drag out its box (it grows from nothing under the cursor). */
-  | { action: 'draw'; target: Target; duration?: Ms }
+  | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'draw'; target: Target; duration?: Ms }
   /** Design tool: grab the corner-radius handle (top-left) and drag it until the corners have radius `to`. */
-  | { action: 'round'; target: Target; to: number; duration?: Ms }
+  | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'round'; target: Target; to: number; duration?: Ms }
   | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; /** WebGL only: orbit the camera around what it frames (degrees; yaw turns left/right, pitch tilts up/down). Flat in SVG. */ yaw?: number; pitch?: number; duration?: Ms; ease?: Ease }
   /** A sound at this point of the script (takes no time). */
   | { action: 'sound' }
@@ -214,6 +214,9 @@ export interface Source {
   loop?: boolean
   poster?: Ms
   /** Exposed parameters: each `{{name}}` in the source is bound from these (or values passed to compile). */
+  /** More cursors (multiplayer): each a separate actor with its own colour and name tag, driven by cursor cues with
+   *  `who: '<name>'` and addressed as `cursor.<name>` by `set`. They start hidden; `cursor.show({ who })` brings one in. */
+  cursors?: Record<string, { color: Color; label?: string; start?: [number, number] }>
   /** Alternate layouts by name (compile with `layout: 'portrait'`, CLI `--layout portrait`). */
   layouts?: Record<string, LayoutVariant>
   params?: Record<string, Param>
@@ -239,7 +242,7 @@ export interface Compiled {
   images?: string[]
   poster: Ms
   scene: Resolved
-  cursor: { start: [number, number] }
+  cursor: { start: [number, number]; /** Named cursors (multiplayer): drawn in their colour with a name tag. */ named?: Record<string, { color: Color; label: string }> }
   tracks: Record<string, Track> // key: `${nodeId}:${prop}` | `camera:cx` | `cursor:x` ...
   cues: CueInfo[]
   diagnostics: Diagnostic[]

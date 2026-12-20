@@ -225,6 +225,17 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
   // space at a constant size.
   const px = (num('cursor:x', c.cursor.start[0]) - cx) * z + W / 2
   const py = (num('cursor:y', c.cursor.start[1]) - cy) * z + H / 2
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${cursorAt(px, py)}</svg>`
+  // named cursors (multiplayer): an arrow in the person's colour with a name tag, at a constant size like the main one
+  let others = ''
+  for (const [k, st] of Object.entries(c.cursor.named ?? {})) {
+    const key = `cursor.${k}`, op = num(`${key}:opacity`, 0)
+    if (op <= 0.001) continue
+    const qx = (num(`${key}:x`, c.cursor.start[0]) - cx) * z + W / 2, qy = (num(`${key}:y`, c.cursor.start[1]) - cy) * z + H / 2
+    if (qx < -200 || qy < -100 || qx > W + 40 || qy > H + 40) continue
+    const sc = (H / 720) * 1.25 * (1 - 0.12 * num(`${key}:press`, 0)), lw = st.label.length * 7.6 + 18 // ponytail: estimated label width (no font metrics here)
+    others += `<g id="${at(key)}" transform="translate(${n3(qx)} ${n3(qy)}) scale(${n3(sc)})"${op < 1 ? ` opacity="${n3(op)}"` : ''}><path d="${CURSOR}" fill="${at(st.color)}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>` +
+      `<rect x="13" y="22" width="${n3(lw)}" height="20" rx="6" ry="6" fill="${at(st.color)}"/><text x="${n3(13 + 9)}" y="36" font-family="${at(c.fonts[0]?.family ?? 'Inter')}" font-size="12" font-weight="600" fill="#fff" xml:space="preserve">${esc(st.label)}</text></g>`
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${others}${cursorAt(px, py)}</svg>`
 }
 

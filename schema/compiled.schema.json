@@ -84,6 +84,25 @@
         "cursor": {
           "additionalProperties": false,
           "properties": {
+            "named": {
+              "additionalProperties": {
+                "additionalProperties": false,
+                "properties": {
+                  "color": {
+                    "$ref": "#/definitions/Color"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "color",
+                  "label"
+                ],
+                "type": "object"
+              },
+              "type": "object"
+            },
             "start": {
               "items": {
                 "type": "number"

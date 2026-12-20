@@ -94,3 +94,31 @@ are drawn from shapes and blur (13 kinds: nook, shelf, lamp, pendant, candle, st
 - `order` on any node: drawing order among siblings (animatable as a step), independent of layout.
 - A camera cue that starts while another camera move is still running takes over from wherever the camera is
   (two cues starting at the same moment are still a conflict). The film's flight is now one continuous move.
+
+## 04 · Better together (multiplayer design canvas)
+
+**What it is.** 13.7 s, flat. A grey rectangle alone in a frame on a dotted canvas. Mika (teal) takes it and
+shapes it into a card and rounds its corners; Jo (amber) writes "Field notes" and a subtitle; Ren (magenta) pulls up
+swatches and paints the picture band and the button. On a 100 BPM groove, each person's selection colour follows
+what they're touching, Mika draws the button, Ren adds a sun and Mika the hills. They gather round the card and leave
+one by one. Each person has their own motion (Mika glides, Jo darts, Ren overshoots and settles) and their own
+voice in the score (pluck, key ticks, pops).
+
+**Hard or missing**
+- **One cursor.** The engine's cursor is a single actor, so the three people are hand-built nodes (an arrow and a
+  name tag) moved with `tx`/`ty`. That works, but none of the cursor's intelligence came with it: no aiming at a
+  target, no click press, no hidden-cursor warning. Every position was a coordinate I computed.
+- **`set` on a box doesn't move its children.** I resized the rectangle into the card with `set(card, bx/by/bw/bh)`,
+  and the picture band inside it stayed where the rectangle had been. A `state` with the new geometry is the right
+  tool (a relayout carries children), but nothing pointed me there.
+- **No shadow animation.** The finished card should lift off the frame; shadows can't animate, so it got a hairline
+  stroke instead.
+- Selection chrome (from the design-tool work) did exactly what was needed: one per person, coloured, following.
+
+**Engine changes (before film 05)**
+- **Named cursors.** `production({ cursors: { mika: { color, label?, start? } } })`; every cursor cue takes `who`
+  (`cursor.click('card', { who: 'mika' })`), and `set('cursor.mika', …)` drives one by hand. Each has its own
+  position, visibility and shape, is drawn in its colour with a name tag, and starts hidden. Unknown names are an
+  error. (The SVG renderer draws them; the depth HUD still draws only the main cursor.)
+
+**Still open:** per-cursor motion personality (eases); shadow animation; `set` on box tracks could carry children.

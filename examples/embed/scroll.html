@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Scroll-driven playback. Build the production first, then serve the repo with Vite:
+       pnpm export examples/embed/loop.ts --out out/embed-loop && npx vite
+     and open http://localhost:5173/examples/embed/scroll.html -->
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scroll-driven JellyBean</title>
+<style>
+  body { margin: 0; font: 18px/1.6 system-ui, sans-serif; color: #1b1d29; background: #f4f5f8 }
+  section { max-width: 760px; margin: auto; padding: 0 24px }
+  .spacer { height: 90vh; display: grid; place-items: center; color: #5b5f73 }
+  .stage { position: sticky; top: 10vh } /* stays in view while the tall track scrolls past */
+  .track { height: 260vh }
+  ui-production { display: block; aspect-ratio: 16/9; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 24px #0002 }
+</style></head>
+<body>
+  <section><div class="spacer">Scroll down: the film plays as you scroll, and backwards as you scroll up.</div></section>
+  <section class="track" id="track">
+    <!-- scroll="#track": progress is the track's passage through the viewport -->
+    <div class="stage"><ui-production src="/out/embed-loop/production.json" assets="/" scroll="#track" aria-label="A search box finds a quarterly report"></ui-production></div>
+  </section>
+  <section><div class="spacer">With reduced motion on, the film stays on its poster frame.</div></section>
+  <script type="module" src="/src/player.ts"></script>
+</body>
+</html>

@@ -89,8 +89,19 @@ export function renderStandaloneSVG(c: Compiled, t: number, baseDir: string): st
 
 export interface VideoReport { file: string; frames: number; fps: number; durationMs: number; msPerFrame: number; totalMs: number }
 
-/** H.264 MP4 (yuv420p, faststart): plays in browsers, PowerPoint, Keynote, Google Slides. */
-export async function renderMP4(c: Compiled, file: string, baseDir: string, opts: { fps?: number; crf?: number; workers?: number; width?: number; onFrame?: (i: number, n: number) => void } = {}): Promise<VideoReport> {
+/** H.264 MP4 (yuv420p, faststart): plays in browsers, PowerPoint, Keynote, Google Slides. No alpha: a transparent background comes out black. */
+export const renderMP4 = (c: Compiled, file: string, baseDir: string, opts: VideoOpts = {}) => renderVideo(c, file, baseDir, { ...opts, format: 'mp4' })
+
+type VideoOpts = { fps?: number; crf?: number; workers?: number; width?: number; onFrame?: (i: number, n: number) => void }
+/** Encoder arguments per container. webm and mov keep alpha (a production with background 'none'):
+ *  VP9 yuva420p plays transparent in Chrome/Firefox/Edge; ProRes 4444 is for video editors (Final Cut, Premiere, Resolve, After Effects). */
+const CODECS = {
+  mp4: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'medium', '-movflags', '+faststart'],
+  webm: ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-row-mt', '1', '-auto-alt-ref', '0'],
+  mov: ['-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p10le', '-alpha_bits', '16', '-vendor', 'apl0'],
+} as const
+
+export async function renderVideo(c: Compiled, file: string, baseDir: string, opts: VideoOpts & { format: keyof typeof CODECS }): Promise<VideoReport> {
   const fps = opts.fps ?? c.fps
   // H.264 4:2:0 needs even dimensions
   const even = (v: number) => 2 * Math.round(v / 2)
@@ -98,7 +109,7 @@ export async function renderMP4(c: Compiled, file: string, baseDir: string, opts
   if (W !== c.size[0] && Math.abs(W / H - c.size[0] / c.size[1]) > 0.01) throw new Error(`--width ${W} gives ${W}×${H}, which distorts the ${c.size.join('×')} aspect`)
   const times = frameTimes(c, fps)
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(opts.crf ?? 16), '-preset', 'medium', '-movflags', '+faststart', file], { stdio: ['pipe', 'inherit', 'pipe'] })
+    ...CODECS[opts.format], ...(opts.format === 'mov' ? [] : ['-crf', String(opts.crf ?? (opts.format === 'webm' ? 24 : 16))]), file], { stdio: ['pipe', 'inherit', 'pipe'] })
   let stderr = ''
   ff.stderr.on('data', (d) => (stderr += d))
   const done = new Promise<void>((ok, fail) => ff.on('close', (code) => (code === 0 ? ok() : fail(new Error(`ffmpeg exited ${code}: ${stderr}`)))))

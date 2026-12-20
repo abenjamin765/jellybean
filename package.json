@@ -2,6 +2,7 @@
   "name": "ui-motion",
   "version": "0.0.1",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "UI storytelling: props, stages, actors, cameras and semantic scripts compiled to a deterministic timeline.",
   "scripts": {

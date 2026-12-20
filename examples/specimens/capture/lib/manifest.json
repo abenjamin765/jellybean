@@ -1,0 +1,319 @@
+{
+ "product": "Larkspur",
+ "source": "examples/specimens/capture/page.html",
+ "generated": "2026-12-20T04:59:53.207Z",
+ "module": "examples/specimens/capture/lib/props.ts",
+ "tokens": {
+  "page": "#f3efe7",
+  "surface": "#fffdf8",
+  "ink": "#2b2520",
+  "muted": "#8a7a68",
+  "primary": "#c2552d",
+  "primaryInk": "#ffffff",
+  "type": [
+   {
+    "size": 16,
+    "weight": 600,
+    "lineHeight": 22.4
+   },
+   {
+    "size": 14,
+    "weight": 400,
+    "lineHeight": 19.6
+   },
+   {
+    "size": 20,
+    "weight": 700,
+    "lineHeight": 28
+   },
+   {
+    "size": 15,
+    "weight": 600
+   }
+  ],
+  "radii": [
+   12,
+   18,
+   10
+  ]
+ },
+ "fonts": [
+  {
+   "family": "Inter",
+   "stack": "Inter, system-ui, sans-serif",
+   "weights": [
+    400,
+    600,
+    700
+   ],
+   "substitute": "Inter",
+   "exact": true
+  }
+ ],
+ "props": [
+  {
+   "name": "list",
+   "factory": "List",
+   "component": ".list",
+   "size": [
+    460,
+    291.17
+   ],
+   "backdrop": "list.backdrop.png",
+   "pageBackdrop": "backdrop.png",
+   "parts": [
+    {
+     "path": "",
+     "kind": "stack",
+     "box": [
+      0,
+      0,
+      460,
+      291.17
+     ],
+     "aria": {
+      "label": "Reading list"
+     }
+    },
+    {
+     "path": "title",
+     "kind": "text",
+     "box": [
+      20,
+      20,
+      420,
+      28
+     ],
+     "text": "Reading list"
+    },
+    {
+     "path": "list",
+     "kind": "stack",
+     "box": [
+      20,
+      62,
+      420,
+      155.17
+     ]
+    },
+    {
+     "path": "list.item",
+     "kind": "stack",
+     "box": [
+      20,
+      62,
+      420,
+      46.39
+     ],
+     "states": [
+      "hover",
+      "pressed"
+     ]
+    },
+    {
+     "path": "list.item.title",
+     "kind": "text",
+     "box": [
+      34,
+      74,
+      104.64,
+      22.39
+     ],
+     "text": "The Salt Road"
+    },
+    {
+     "path": "list.item.by",
+     "kind": "text",
+     "box": [
+      362.73,
+      75.39,
+      63.27,
+      19.59
+     ],
+     "text": "M. Okafor"
+    },
+    {
+     "path": "list.item-2",
+     "kind": "stack",
+     "box": [
+      20,
+      116.39,
+      420,
+      46.39
+     ],
+     "states": [
+      "hover",
+      "pressed"
+     ]
+    },
+    {
+     "path": "list.item-2.title",
+     "kind": "text",
+     "box": [
+      34,
+      128.39,
+      91.42,
+      22.39
+     ],
+     "text": "Small Hours"
+    },
+    {
+     "path": "list.item-2.by",
+     "kind": "text",
+     "box": [
+      352.41,
+      129.78,
+      73.59,
+      19.6
+     ],
+     "text": "J. Lindqvist"
+    },
+    {
+     "path": "list.item-3",
+     "kind": "stack",
+     "box": [
+      20,
+      170.78,
+      420,
+      46.39
+     ],
+     "states": [
+      "hover",
+      "pressed"
+     ]
+    },
+    {
+     "path": "list.item-3.title",
+     "kind": "text",
+     "box": [
+      34,
+      182.78,
+      125.91,
+      22.39
+     ],
+     "text": "A Field of Clocks"
+    },
+    {
+     "path": "list.item-3.by",
+     "kind": "text",
+     "box": [
+      365.59,
+      184.17,
+      60.41,
+      19.6
+     ],
+     "text": "R. Duarte"
+    },
+    {
+     "path": "add-a-book",
+     "kind": "stack",
+     "box": [
+      20,
+      233.17,
+      112.33,
+      38
+     ],
+     "actions": [
+      "click"
+     ],
+     "states": [
+      "hover",
+      "pressed"
+     ]
+    },
+    {
+     "path": "add-a-book.label",
+     "kind": "text",
+     "box": [
+      36,
+      243.17,
+      80.33,
+      18
+     ],
+     "text": "Add a book"
+    }
+   ],
+   "text": {
+    "title": "Reading list",
+    "list.item.title": "The Salt Road",
+    "list.item.by": "M. Okafor",
+    "list.item-2.title": "Small Hours",
+    "list.item-2.by": "J. Lindqvist",
+    "list.item-3.title": "A Field of Clocks",
+    "list.item-3.by": "R. Duarte",
+    "add-a-book.label": "Add a book"
+   },
+   "images": [],
+   "states": [
+    {
+     "part": "list.item",
+     "state": "hover",
+     "changes": [
+      "fill"
+     ]
+    },
+    {
+     "part": "list.item",
+     "state": "pressed",
+     "changes": [
+      "fill"
+     ]
+    },
+    {
+     "part": "list.item-2",
+     "state": "hover",
+     "changes": [
+      "fill"
+     ]
+    },
+    {
+     "part": "list.item-2",
+     "state": "pressed",
+     "changes": [
+      "fill"
+     ]
+    },
+    {
+     "part": "list.item-3",
+     "state": "hover",
+     "changes": [
+      "fill"
+     ]
+    },
+    {
+     "part": "list.item-3",
+     "state": "pressed",
+     "changes": [
+      "fill"
+     ]
+    },
+    {
+     "part": "add-a-book",
+     "state": "hover",
+     "changes": [
+      "fill"
+     ]
+    },
+    {
+     "part": "add-a-book",
+     "state": "pressed",
+     "changes": [
+      "fill"
+     ]
+    }
+   ],
+   "actions": [
+    {
+     "part": "add-a-book",
+     "verb": "click",
+     "cue": "cursor.click('${id}.add-a-book')"
+    }
+   ]
+  }
+ ],
+ "usage": [
+  "import { List } from 'examples/specimens/capture/lib/props.ts'",
+  "Place a prop: Factory({ id: 'x', text: { 'path.to.part': 'New text' }, images: { slot: 'assets/a.png' } }); its parts are addressed as x.path.to.part.",
+  "Actions: each entry's cue (with ${id} replaced by the prop's id) performs it. States: state('x.part', name) (hover, focus, pressed, selected)."
+ ]
+}

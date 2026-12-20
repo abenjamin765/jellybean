@@ -17,7 +17,7 @@ const VOICES: Record<Voice, { hz: number; ms: number; gain: number }> = {
   bell: { hz: 660, ms: 2600, gain: 0.32 },   // FM bell: the signature
   kick: { hz: 110, ms: 280, gain: 0.85 },    // the pulse
   hat: { hz: 8000, ms: 45, gain: 0.16 },     // noise tick for the groove
-  sub: { hz: 55, ms: 600, gain: 0.5 },       // sine bass note
+  sub: { hz: 55, ms: 600, gain: 0.26 },       // sine bass note
   pad: { hz: 220, ms: 3000, gain: 0.12 },    // soft detuned chord tone, slow attack
   swell: { hz: 0, ms: 900, gain: 0.22 },     // filtered noise rising into a moment (camera moves)
 }
@@ -64,6 +64,7 @@ function reverb(x: Float32Array) {
   return y
 }
 
+const DRIVE = 1.8 // into the tanh soft clip: tames transient peaks so the mix sits near −15 LUFS
 /** The production's sound, stereo interleaved float PCM at 48 kHz, exactly `c.duration` long. */
 export function renderAudio(c: Pick<Compiled, 'duration' | 'audio'>, seed = 1): Float32Array {
   const n = Math.ceil((c.duration / 1000) * RATE), L = new Float32Array(n), R = new Float32Array(n), send = new Float32Array(n)
@@ -76,7 +77,7 @@ export function renderAudio(c: Pick<Compiled, 'duration' | 'audio'>, seed = 1): 
   })
   const wet = reverb(send), out = new Float32Array(2 * n)
   let peak = 0
-  for (let i = 0; i < n; i++) { out[2 * i] = Math.tanh(L[i] + wet[i]); out[2 * i + 1] = Math.tanh(R[i] + wet[i]); peak = Math.max(peak, Math.abs(out[2 * i]), Math.abs(out[2 * i + 1])) }
+  for (let i = 0; i < n; i++) { out[2 * i] = Math.tanh(DRIVE * (L[i] + wet[i])); out[2 * i + 1] = Math.tanh(DRIVE * (R[i] + wet[i])); peak = Math.max(peak, Math.abs(out[2 * i]), Math.abs(out[2 * i + 1])) }
   const k = peak > 0 ? 0.89 / peak : 1 // peak at −1 dBFS
   for (let i = 0; i < out.length; i++) out[i] *= k
   return out

@@ -277,7 +277,7 @@ const score = parallel(
   at(6150, sound([{ voice: 'swell', ms: 1900, gain: 0.9 }, p('pad', 0, 0.8, { ms: 3200 }), p('pad', 7, 0.6, { ms: 3200 })])),
   // performance: the landings are the kick; hats come in, then the sub, then a plucked line
   ...every(9250, 15000, 500, p('hat', 0, 0.7, { pan: 0.3 })),
-  ...[[9000, 0], [11000, -4], [13000, -2], [15000, 0], [17000, -4], [19000, -2]].map(([ms, n]) => at(ms, sound(p('sub', n, 0.75, { ms: 1900 })))),
+  ...[[9000, 0], [11000, -4], [13000, -2], [15000, 0], [17000, -4], [19000, -2, 950]].map(([ms, n, len = 1900]) => at(ms, sound(p('sub', n, 0.75, { ms: len })))),
   ...every(12000, 20000, 1000, p('kick', 0, 0.55)),
   ...every(15000, 20000, 250, (i) => p('hat', 0, i % 2 ? 0.35 : 0.6, { pan: i % 2 ? -0.3 : 0.3 })),
   ...every(16000, 20000, 250, (i) => p('pluck', ARP[i % 8] + 12, 0.32, { pan: (i % 4) / 2 - 0.75, wet: 0.4 })),

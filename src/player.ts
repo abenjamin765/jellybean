@@ -1,10 +1,12 @@
 // <ui-production src="production.json" autoplay loop assets="/">: a framework-free web player.
+// scroll (or scroll="#selector"): time follows the page's scroll instead of the clock.
 // The clock only drives `t`; every frame is evaluate(t) → renderSVG, the same path as export.
 import { evaluate } from './timeline'
 import { renderSVG } from './render-svg'
 import type { Compiled } from './model'
 
 const css = `
+[hidden] { display: none !important }
 :host { display: block; position: relative; font: 13px/1.2 system-ui, sans-serif; color: #1b1d29 }
 .view svg { display: block; width: 100%; height: auto }
 .bar { display: flex; align-items: center; gap: 10px; padding: 8px 4px }
@@ -17,7 +19,7 @@ const fmt = (ms: number) => `${(ms / 1000).toFixed(2)}s`
 const loadedFonts = new Set<string>()
 
 export class UIProduction extends HTMLElement {
-  static observedAttributes = ['src']
+  static observedAttributes = ['src', 'scroll']
   #c: Compiled | null = null
   #t = 0
   #playing = false
@@ -29,6 +31,8 @@ export class UIProduction extends HTMLElement {
   #scrub!: HTMLInputElement
   #time!: HTMLSpanElement
   #reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  #scroll: { start: number; end: number } | { target: Element } | null = null
+  #scrollRaf = 0
 
   connectedCallback() {
     this.#root.innerHTML = `<style>${css}</style><div class="view" role="img"></div><div class="bar" part="controls">
@@ -44,16 +48,57 @@ export class UIProduction extends HTMLElement {
     this.tabIndex = this.tabIndex < 0 ? 0 : this.tabIndex
     this.addEventListener('keydown', this.#key)
     if (this.getAttribute('src')) this.#load()
+    this.#scrollAttr()
   }
 
   disconnectedCallback() {
     cancelAnimationFrame(this.#raf)
     this.#playing = false
     this.removeEventListener('keydown', this.#key)
+    this.scrollRange = null
   }
 
-  attributeChangedCallback(_: string, old: string | null, now: string | null) {
-    if (this.isConnected && old !== now && now) this.#load()
+  attributeChangedCallback(name: string, old: string | null, now: string | null) {
+    if (!this.isConnected || old === now) return
+    if (name === 'scroll') this.#scrollAttr()
+    else if (now) this.#load()
+  }
+
+  /**
+   * Scroll-driven playback: time is a pure function of the scroll position (scrolling back plays backwards, the
+   * same position always shows the same frame). `{ start, end }` are document scroll offsets in px; `{ target }`
+   * maps the element's passage through the viewport (its top enters at the bottom → its bottom leaves at the top)
+   * to 0 → duration. `null` hands time back to the clock. Under reduced motion the poster frame stays put.
+   */
+  set scrollRange(s: { start: number; end: number } | { target: Element } | null) {
+    removeEventListener('scroll', this.#onScroll)
+    removeEventListener('resize', this.#onScroll)
+    this.#scroll = s
+    this.#root.querySelector<HTMLElement>('.bar')?.toggleAttribute('hidden', !!s)
+    if (!s) return
+    this.pause()
+    addEventListener('scroll', this.#onScroll, { passive: true })
+    addEventListener('resize', this.#onScroll, { passive: true })
+    this.#follow()
+  }
+  get scrollRange() { return this.#scroll }
+  /** Scroll progress 0…1 for the current scroll position. */
+  get scrollProgress() {
+    const s = this.#scroll
+    if (!s) return 0
+    let p: number
+    if ('target' in s) { const r = s.target.getBoundingClientRect(); p = (innerHeight - r.top) / (innerHeight + r.height) }
+    else p = (scrollY - s.start) / Math.max(1, s.end - s.start)
+    return Math.max(0, Math.min(1, p))
+  }
+  #scrollAttr() {
+    const v = this.getAttribute('scroll')
+    this.scrollRange = v === null ? null : { target: (v && document.querySelector(v)) || this }
+  }
+  #onScroll = () => { if (!this.#scrollRaf) this.#scrollRaf = requestAnimationFrame(() => { this.#scrollRaf = 0; this.#follow() }) }
+  #follow() {
+    if (!this.#c || !this.#scroll) return
+    this.seek(this.#reduced.matches ? this.#c.poster : this.scrollProgress * this.#c.duration)
   }
 
   /** Set a compiled production directly (no fetch). */
@@ -63,9 +108,10 @@ export class UIProduction extends HTMLElement {
     this.#view.setAttribute('aria-label', this.getAttribute('aria-label') ?? 'Animated product illustration')
     this.#scrub.max = String(c.duration)
     // Reduced motion: show the poster and wait for an explicit play.
-    const autoplay = this.hasAttribute('autoplay') && !this.#reduced.matches
+    const autoplay = this.hasAttribute('autoplay') && !this.#reduced.matches && !this.#scroll
     this.seek(autoplay ? 0 : c.poster)
     if (autoplay) this.play()
+    this.#follow()
     this.dispatchEvent(new Event('load'))
   }
   get production(): Compiled | null { return this.#c }

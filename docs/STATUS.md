@@ -33,6 +33,13 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 
 ## Completed
 
+- **Clio prop library (branch `product-capture`, local only).**
+  - Clio ran from Aaron's checkout on :8797 with `CLIO_DB=memory`: in-memory database, stand-in signing, no mail, no source or git changes. I stopped the server afterwards.
+  - A fictional studio was seeded through Clio's own API: 5 shoots, 4 issued agreements, 3 issued invoices, a client portal with a portrait plan of 8 people, and a gallery of generated images.
+  - 28 named components were captured from 13 screens (both the workspace and the client portal) into `products/clio/lib` (gitignored): 90 actions and 71 measured states.
+  - Fidelity: SSIM of each prop over its backdrop plate is 0.68–0.95, median about 0.84. Lucent's stack falls back to Inter. With SF Pro left as rendered (substituted by Inter), the median is about 0.78.
+  - Engine additions: `#rrggbbaa` colours, `font.letterSpacing`, capture `--state`/`css`, backdrop plates, SVG assets, pseudo-element hairlines, inset rings, sr-only text, balanced wrapping.
+  - Known gaps: glass `backdrop-filter` blur, gradient border rings on panels, dashed borders, and radio "checked" dots.
 - **Product capture (branch `product-capture`).** `pnpm capture` + `pnpm generate`: page → spec (tokens, fonts, component trees with named parts, forced hover/focus/pressed states, actions) → editable props + agent manifest.
   - Fidelity of generated props against element screenshots (fixture page set in Inter): card 0.989, list 0.985, detail 0.969, nav 0.962 (avatar placeholder). The same page in the system font: 0.82–0.90 (font substitution).
   - URLs are fetched only when robots.txt allows; saved pages load offline.

@@ -408,6 +408,9 @@
             "family": {
               "type": "string"
             },
+            "letterSpacing": {
+              "type": "number"
+            },
             "lineHeight": {
               "type": "number"
             },

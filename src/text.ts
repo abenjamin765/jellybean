@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Font } from './model'
 
-export interface FontSpec { size: number; weight?: number; style?: 'normal' | 'italic'; family?: string; lineHeight?: number }
+export interface FontSpec { size: number; weight?: number; style?: 'normal' | 'italic'; family?: string; lineHeight?: number; letterSpacing?: number }
 export interface Measurer {
   /** Prefix advances: result[i] = width of graphemes[0..i). Length = graphemes.length + 1. */
   advances(graphemes: string[], font: FontSpec): number[]
@@ -40,7 +40,7 @@ export function createMeasurer(fonts: Font[], baseDir: string): Measurer {
       const k = spec.size / face.unitsPerEm
       const out = [0]
       // Re-layout each prefix so kerning/ligatures at the boundary match the full run.
-      for (let i = 1; i <= gs.length; i++) out.push(face.layout(gs.slice(0, i).join('')).advanceWidth * k)
+      for (let i = 1; i <= gs.length; i++) out.push(face.layout(gs.slice(0, i).join('')).advanceWidth * k + i * (spec.letterSpacing ?? 0)) // CSS: spacing after every character
       return out
     },
     outline(text, spec) {
@@ -51,7 +51,7 @@ export function createMeasurer(fonts: Font[], baseDir: string): Measurer {
       run.glyphs.forEach((g, i) => {
         const p = run.positions[i]
         d += (g.path as any).scale(k, -k).translate((x + p.xOffset) * k, -p.yOffset * k).toSVG()
-        x += p.xAdvance
+        x += p.xAdvance + (spec.letterSpacing ?? 0) / k
       })
       return d
     },

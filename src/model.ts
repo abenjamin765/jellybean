@@ -52,7 +52,7 @@ export interface Node {
   maxLines?: number
   /** Alignment of wrapped lines inside the box. */
   textAlign?: 'start' | 'center' | 'end'
-  font?: { size: number; weight?: number; style?: 'normal' | 'italic'; /** @pattern ^[\w -]+$ */ family?: string; lineHeight?: number }
+  font?: { size: number; weight?: number; style?: 'normal' | 'italic'; /** @pattern ^[\w -]+$ */ family?: string; lineHeight?: number; /** px added after each character, like CSS letter-spacing (negative tightens headings) */ letterSpacing?: number }
   // path (in the node's own box coordinates)
   /** SVG path data only. @pattern ^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]*$ */
   d?: string

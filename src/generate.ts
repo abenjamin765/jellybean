@@ -5,12 +5,14 @@
 // Semantic over pixels: stacks become row/column with measured gaps and padding (spacers where gaps differ),
 // widths become 'fill' where a child spans its parent, text stays text (overridable per part), images become
 // slots (a placeholder until a bundled image is given), one-sided borders become divider rects.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import type { CNode, CStyle, ProductSpec } from './capture'
 
 export interface PartInfo { path: string; kind: 'stack' | 'box' | 'text' | 'image' | 'icon'; box: [number, number, number, number]; text?: string; actions?: string[]; states?: string[]; aria?: Record<string, string> }
 export interface PropInfo {
+  /** screenshot (next to the spec) of what the component sat on: use it as the stage behind the prop */
+  backdrop?: string
   name: string; factory: string; component: string; size: [number, number]
   parts: PartInfo[]
   text: Record<string, string>
@@ -32,19 +34,22 @@ const num = (v: number) => Math.round(v * 100) / 100
 /** CSS box-shadow (first layer) → engine shadow. Blur keeps CSS meaning (σ = blur / 2). */
 export function shadowOf(css: string | undefined) {
   if (!css) return undefined
-  const m = css.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/)
-  if (!m || /inset/.test(css.split(/,(?![^(]*\))/)[0])) return undefined
+  const outer = css.split(/,(?![^(]*\))/).find((part) => !/inset/.test(part)) // inset shadows are rings or glows: not a drop shadow
+  const m = outer?.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/)
+  if (!m) return undefined
   const h = (v: string) => Math.round(+v).toString(16).padStart(2, '0')
   return { y: +m[6], blur: +m[7], color: `#${h(m[1])}${h(m[2])}${h(m[3])}`, opacity: m[4] === undefined ? 1 : +m[4] }
 }
 const solid = (c: string | undefined) => (c && c.length === 9 ? c.slice(0, 7) : c)
+/** a #rrggbbaa colour composited over an opaque one */
+const over = (c: string, under: string) => { if (c.length !== 9) return c.slice(0, 7); const a = parseInt(c.slice(7), 16) / 255; const ch = (k: number) => Math.round(parseInt(c.slice(k, k + 2), 16) * a + parseInt(under.slice(k, k + 2), 16) * (1 - a)).toString(16).padStart(2, '0'); return `#${ch(1)}${ch(3)}${ch(5)}` }
 const alphaOf = (c: string | undefined) => (c && c.length === 9 ? parseInt(c.slice(7), 16) / 255 : 1)
 
 /** The engine-side state override for a captured style diff on a node (text colour → fill). */
 function override(d: Partial<CStyle>, isText: boolean, base: CStyle) {
   const o: Record<string, unknown> = {}
   if (isText && d.color) o.fill = solid(d.color)
-  if (!isText && d.fill) o.fill = solid(d.fill)
+  if (!isText && d.fill) o.fill = d.fill // alpha kept
   if (!isText && d.stroke) o.stroke = solid(d.stroke)
   if (!isText && d.outline) o.stroke = solid(d.outline.split(' ')[1]) // a focus ring, drawn as the stroke
   if (d.opacity !== undefined) o.opacity = d.opacity
@@ -52,7 +57,7 @@ function override(d: Partial<CStyle>, isText: boolean, base: CStyle) {
   return o
 }
 
-interface Ctx { prop: PropInfo; lines: string[]; bg: string }
+interface Ctx { prop: PropInfo; lines: string[]; bg: string; /** where image assets live, relative to the project root */ assets?: string }
 
 function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth: number, bg = ctx.bg): string[] {
   const ind = '  '.repeat(depth + 2)
@@ -93,7 +98,8 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
     if (n.image.kind === 'svg') {
       part.kind = 'icon'
       // icons are not copied: a soft placeholder of the icon's size and colour
-      return [`${ind}rect({ ${[...common, `width: ${n.box[2]}`, `height: ${n.box[3]}`, `radius: ${num(Math.min(n.box[2], n.box[3]) / 4)}`, `fill: ${q(solid(s.color) ?? '#999999')}`, 'opacity: 0.35'].join(', ')} })`]
+      if (n.image.asset && ctx.assets) return [`${ind}image({ ${[...common, `src: ${q(`${ctx.assets}/${n.image.asset}`)}`, `width: ${n.box[2]}`, `height: ${n.box[3]}`, `fit: 'contain'`].join(', ')} })`]
+    return [`${ind}rect({ ${[...common, `width: ${n.box[2]}`, `height: ${n.box[3]}`, `radius: ${num(Math.min(n.box[2], n.box[3]) / 4)}`, `fill: ${q(solid(s.color) ?? '#999999')}`, 'opacity: 0.35'].join(', ')} })`]
     }
     part.kind = 'image'
     ctx.prop.images.push({ slot: path, size: [n.box[2], n.box[3]], round, alt: n.image.alt })
@@ -104,8 +110,8 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
     part.kind = 'text'; part.text = n.text
     ctx.prop.text[path] = n.text
     const f = s.font!
-    const font = [`size: ${num(f.size)}`, `weight: ${f.weight}`, f.lineHeight ? `lineHeight: ${num(f.lineHeight / f.size)}` : '', f.style ? `style: 'italic'` : ''].filter(Boolean).join(', ')
-    const wrap = (n.lines ?? 1) > 1 ? [`maxWidth: ${n.box[2] + 1}`] : []
+    const font = [`size: ${num(f.size)}`, `weight: ${f.weight}`, f.lineHeight ? `lineHeight: ${num(f.lineHeight / f.size)}` : '', f.style ? `style: 'italic'` : '', f.letterSpacing ? `letterSpacing: ${num(f.letterSpacing)}` : ''].filter(Boolean).join(', ')
+    const wrap = (n.lines ?? 1) > 1 ? [`maxWidth: ${(f.align ? n.box[2] : Math.min(n.box[2], n.lineWidth ?? n.box[2])) + 1}`, ...(f.align ? [`textAlign: '${f.align}'`] : [])] : []
     const op = alphaOf(s.color) < 1 ? [`opacity: ${num(alphaOf(s.color))}`] : []
     return [`${ind}text({ ${[...common, `text: t(${q(path)}, ${q(n.text)})`, `font: { ${font} }`, `fill: ${q(solid(s.color) ?? '#000000')}`, ...wrap, ...op].join(', ')} })`]
   }
@@ -116,10 +122,10 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const borders = n.aria?.borders
   // a fill that only appears in a state (hover backgrounds) starts as the backdrop, so it can animate (hex → hex)
   const stateFill = n.states && Object.values(n.states).some((d) => d?.['']?.fill || d?.['']?.outline)
-  if (s.fill) paint.push(`fill: ${q(solid(s.fill)!)}`)
-  else if (stateFill) paint.push(`fill: ${q(bg)}`)
-  if (!s.stroke && n.states && Object.values(n.states).some((d) => d?.['']?.outline || d?.['']?.stroke)) paint.push(`stroke: ${q(bg)}`, 'strokeWidth: 2')
-  if (s.fill && alphaOf(s.fill) < 1) paint.push(`opacity: ${num(alphaOf(s.fill))}`)
+  if (s.fill) paint.push(`fill: ${q(s.fill)}`) // #rrggbbaa keeps glass translucent without fading the children
+  // at rest it is the backdrop: fully transparent when the state paint is itself translucent (glass hovers)
+  else if (stateFill) paint.push(`fill: ${q(Object.values(n.states!).some((d) => (d?.['']?.fill?.length ?? 0) === 9) ? `${bg}00` : bg)}`)
+  if (!s.stroke && n.states && Object.values(n.states).some((d) => d?.['']?.outline || d?.['']?.stroke)) paint.push(`stroke: ${q(`${bg}00`)}`, 'strokeWidth: 2') // invisible until focused
   if (s.stroke && !borders) paint.push(`stroke: ${q(solid(s.stroke)!)}`, `strokeWidth: ${s.strokeWidth ?? 1}`)
   if (s.radius) paint.push(`radius: ${num(s.radius)}`)
   const sh = shadowOf(s.shadow); if (sh) paint.push(`shadow: ${JSON.stringify(sh)}`)
@@ -127,16 +133,16 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const kind = paint.length || n.states ? `kind: 'rect', ` : ''
   const L = n.layout
   const kids: string[] = []
-  const childLines = (c: CNode) => emit(c, path ? `${path}.${c.name}` : c.name, ctx, n, depth + 1, solid(s.fill) ?? bg)
+  const childLines = (c: CNode) => emit(c, path ? `${path}.${c.name}` : c.name, ctx, n, depth + 1, s.fill ? over(s.fill, bg) : bg)
   const divider = (c: CNode, side: string) => c.aria?.borders?.includes(side) && c.style.stroke ? [`${ind}  rect({ width: ${L?.dir === 'column' ? `'fill'` : c.box[2]}, height: ${c.style.strokeWidth ?? 1}, fill: ${q(solid(c.style.stroke)!)} })`] : []
   if (!L || L.dir === 'free') {
     for (const c of n.children) {
       const lines = childLines(c)
       lines[0] = lines[0].replace(/\(\{ /, `({ x: ${c.box[0] - n.box[0]}, y: ${c.box[1] - n.box[1]}, `)
-      kids.push(...lines)
+      kids.push(lines.join('\n'))
     }
-    const height = n.box[3]
-    return [`${ind}group({ ${[...common, `width: ${width}`, `height: ${height}`, ...paint].join(', ')}${kind ? '' : ''} },`, ...kids.map((k, i) => k + (i < kids.length - 1 ? ',' : '')), `${ind})`]
+    const head = `${ind}group({ ${[...common, `width: ${width}`, `height: ${n.box[3]}`, ...paint].join(', ')} }`
+    return kids.length ? [`${head},`, kids.join(',\n'), `${ind})`] : [`${head})`]
   }
   // a one-sided border is emitted as a divider beside this node, so it takes no space inside it
   const bw = borders ? n.style.strokeWidth ?? 1 : 0
@@ -159,7 +165,7 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
       // a big gap before content flush with the far edge is an auto margin: a flexible spacer
       if (extra > 1) kids.push(`${ind}  group({ ${L.dir === 'row' ? (lastFlush && extra > 24 ? `width: 'fill'` : `width: ${extra}`) + ', height: 1' : `width: 1, height: ${extra}`} })`)
     }
-    kids.push(...divider(c, 'top'), ...childLines(c), ...divider(c, 'bottom'))
+    kids.push(...divider(c, 'top'), childLines(c).join('\n'), ...divider(c, 'bottom'))
   })
   // heights: given when the content would not produce it (fixed-height bars, cards with slack)
   const content = L.dir === 'column'
@@ -170,11 +176,7 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const opts = [...common, `width: ${width}`, fixedH ? `height: ${boxH}` : '', gap ? `gap: ${gap}` : '', pad !== '0' ? `pad: ${pad}` : '', L.align !== 'start' ? `align: '${L.align}'` : '', L.justify !== 'start' ? `justify: '${L.justify}'` : '', ...paint].filter(Boolean)
   const head = `${ind}${L.dir}({ ${kind}${opts.join(', ')} }`
   if (!kids.length) return [`${head})`]
-  return [`${head},`, ...kids.map((k, i) => {
-    // join multi-line children: add commas only after a complete child expression
-    const next = kids[i + 1]
-    return next !== undefined && /^\s*(rect|text|row|column|group|img)\(/.test(next.trimStart()) && next.startsWith(ind + '  ') && !next.startsWith(ind + '   ') ? k + ',' : k
-  }), `${ind})`]
+  return [`${head},`, kids.join(',\n'), `${ind})`] // one expression per child, multi-line ones included
 }
 
 function findPath(n: CNode, rel: string): CNode | undefined {
@@ -184,7 +186,7 @@ function findPath(n: CNode, rel: string): CNode | undefined {
 }
 
 /** Generate the library. `fiction` swaps text (exact strings, e.g. real names → fictional ones) before emitting. */
-export function generate(spec: ProductSpec, o: { product: string; moduleFile: string; fiction?: Record<string, string>; only?: string[] }): { code: string; manifest: Manifest } {
+export function generate(spec: ProductSpec, o: { product: string; moduleFile: string; fiction?: Record<string, string>; only?: string[]; /** directory holding the spec's assets/, relative to the project root */ assets?: string }): { code: string; manifest: Manifest } {
   const swap = (s: string) => { let out = s; for (const [k, v] of Object.entries(o.fiction ?? {})) out = out.split(k).join(v); return out }
   const props: PropInfo[] = []
   const blocks: string[] = []
@@ -192,8 +194,8 @@ export function generate(spec: ProductSpec, o: { product: string; moduleFile: st
   for (const c of comps) {
     const tree = mapText(c.tree, swap)
     const factory = pascal(c.name)
-    const prop: PropInfo = { name: c.name, factory, component: c.selector, size: [tree.box[2], tree.box[3]], parts: [], text: {}, images: [], states: [], actions: [] }
-    const ctx: Ctx = { prop, lines: [], bg: spec.tokens.roles.page ?? '#ffffff' }
+    const prop: PropInfo = { name: c.name, factory, component: c.selector, size: [tree.box[2], tree.box[3]], ...(c.backdrop ? { backdrop: c.backdrop } : {}), parts: [], text: {}, images: [], states: [], actions: [] }
+    const ctx: Ctx = { prop, lines: [], bg: spec.tokens.roles.page ?? '#ffffff', assets: o.assets }
     const body = emit(tree, '', ctx, undefined, 0)
     body[0] = body[0].replace(/\(\{ /, '({ id, ')
     const textKeys = Object.keys(prop.text)
@@ -240,10 +242,11 @@ export function generate(spec: ProductSpec, o: { product: string; moduleFile: st
 const mapText = (n: CNode, f: (s: string) => string): CNode => ({ ...n, text: n.text === undefined ? undefined : f(n.text), children: n.children.map((c) => mapText(c, f)) })
 
 /** Write props.ts and manifest.json for a captured spec. */
-export function writeLibrary(spec: ProductSpec, dir: string, o: { product: string; fiction?: Record<string, string>; only?: string[] }) {
+export function writeLibrary(spec: ProductSpec, dir: string, o: { product: string; fiction?: Record<string, string>; only?: string[]; /** the spec's directory: its assets/ are copied into the library */ from?: string }) {
   mkdirSync(dir, { recursive: true })
   const moduleFile = `${dir}/props.ts`
-  const { code, manifest } = generate(spec, { ...o, moduleFile })
+  if (o.from && existsSync(`${o.from}/assets`)) cpSync(`${o.from}/assets`, `${dir}/assets`, { recursive: true })
+  const { code, manifest } = generate(spec, { ...o, moduleFile, assets: o.from && existsSync(`${dir}/assets`) ? relative('.', dir).split('\\').join('/') : undefined })
   writeFileSync(moduleFile, code)
   writeFileSync(`${dir}/manifest.json`, JSON.stringify(manifest, null, 1))
   return { moduleFile, manifest }
@@ -256,6 +259,6 @@ if (process.argv[1] && import.meta.url === (await import('node:url')).pathToFile
   const spec = JSON.parse(readFileSync(args[0], 'utf8')) as ProductSpec
   const fiction = flag('fiction') ? JSON.parse(readFileSync(flag('fiction')!, 'utf8')) : undefined
   const out = flag('out') ?? `${dirname(args[0])}/lib`
-  const { moduleFile, manifest } = writeLibrary(spec, out, { product: flag('product') ?? spec.title, fiction, only: flag('only')?.split(',') })
+  const { moduleFile, manifest } = writeLibrary(spec, out, { product: flag('product') ?? spec.title, fiction, only: flag('only')?.split(','), from: dirname(args[0]) })
   console.log(JSON.stringify({ module: moduleFile, manifest: `${out}/manifest.json`, props: manifest.props.map((p) => ({ factory: p.factory, size: p.size, actions: p.actions.length, states: p.states.length, images: p.images.length })) }, null, 1))
 }

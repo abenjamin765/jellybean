@@ -145,14 +145,16 @@ The `INTER` font set, `THEME` defaults and `theme.*` tokens also come from here.
 Turn a real product's UI into editable props.
 
 ```bash
-pnpm capture <url | saved-page.html> [--out dir] [--component name=css …] [--no-states]   # → dir/spec.json + element screenshots
+pnpm capture <url | saved-page.html> [--out dir] [--component name=css …] [--state storage.json] [--no-states]   # → dir/spec.json + element screenshots
 pnpm generate dir/spec.json --product Name [--out dir/lib] [--fiction map.json] [--only a,b] # → lib/props.ts + lib/manifest.json
 ```
 
 - **Sources.**
   - A URL is loaded only if its `robots.txt` allows generic agents.
   - A page saved from your own browser ("Webpage, Complete") loads offline: every non-file request is blocked.
-  - Images are recorded as slots, never downloaded.
+  - Images are recorded as slots, never downloaded. Inline SVGs (logos, icons) are kept as transparent PNGs in `assets/`.
+  - `--state` takes a Playwright storage-state file, for signed-in screens of your own app on localhost. `capture(…, { css })` injects CSS first, for example to force a font.
+  - Each component also gets a **backdrop plate** (`<name>.backdrop.png`): the same rectangle with the component hidden. The manifest lists it as `backdrop`, ready to use as the stage behind the prop.
 - **Spec** (`src/capture.ts`, `ProductSpec`):
   - **Tokens:** colour roles `page`, `surface`, `ink`, `muted`, `line`, `primary`, `primaryInk`, plus histograms of colours, type scale, radii, shadows and spacing.
   - **Fonts:** each with its nearest bundled substitute.
@@ -166,7 +168,8 @@ pnpm generate dir/spec.json --product Name [--out dir/lib] [--fiction map.json] 
   - Rows and columns keep measured gaps and padding; uneven gaps become exact spacers.
   - A child that spans its parent gets `'fill'`.
   - One-sided borders become divider rects.
-  - Hover backgrounds start from the backdrop colour, so they animate.
+  - Hover backgrounds start from the backdrop colour, so they animate. Translucent fills (glass) stay `#rrggbbaa`.
+  - `::before`/`::after` hairlines and inset ring shadows become borders; `letter-spacing`, centred and balanced wrapping (`text-wrap: balance`) are reproduced; screen-reader-only text is dropped.
   - Each factory takes `{ id, text: { 'part.path': '…' }, images: { slot: 'file.png' } }`.
   - `--fiction` swaps exact strings, for example real names → fictional ones.
 - **Manifest:** for each prop, its size, parts (path, kind, box, text), text slots, image slots, measured states and actions. Each action comes with the cue that performs it; `${id}` in a cue is the prop's id.

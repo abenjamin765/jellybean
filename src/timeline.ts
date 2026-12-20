@@ -41,15 +41,16 @@ export function ease(e: Ease, t: number): number {
   return f(t)
 }
 
+// #rgb, #rrggbb or #rrggbbaa → [r, g, b, a]; alpha only appears in the output when either end has it
 const hex = (c: string) => {
   const s = c.length === 4 ? c.replace(/\w/g, (d) => d + d) : c
-  return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16))
+  return [1, 3, 5, 7].map((i) => (i === 7 && s.length < 9 ? 255 : parseInt(s.slice(i, i + 2), 16)))
 }
 export function interpolate(a: Value, b: Value, p: number): Value {
   if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * p
   if (typeof a === 'string' && typeof b === 'string' && a[0] === '#' && b[0] === '#') {
-    const A = hex(a), B = hex(b)
-    return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * p).toString(16).padStart(2, '0')).join('')
+    const A = hex(a), B = hex(b), out = A.map((v, i) => Math.round(v + (B[i] - v) * p).toString(16).padStart(2, '0'))
+    return '#' + (a.length === 9 || b.length === 9 ? out : out.slice(0, 3)).join('')
   }
   return p < 1 ? a : b // discrete values switch at the end of their segment ('step' ease: at the start)
 }

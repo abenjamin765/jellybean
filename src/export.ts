@@ -83,8 +83,8 @@ const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').repla
 export function renderStandaloneSVG(c: Compiled, t: number, baseDir: string): string {
   const m = measurerOf(c, baseDir)
   return renderSVG(c, evaluate(c, t), { href: dataUri(baseDir) }).replace(
-    /<text x="([^"]+)" y="([^"]+)" font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)"( font-style="italic")? (.*?) xml:space="preserve">(.*?)<\/text>/g,
-    (_, x, y, family, size, weight, italic, attrs, text) => `<path transform="translate(${x} ${y})" d="${m.outline(unesc(text), { family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal' })}" ${attrs}/>`)
+    /<text x="([^"]+)" y="([^"]+)" font-family="([^"]*)" font-size="([^"]+)" font-weight="([^"]+)"( font-style="italic")?(?: letter-spacing="([^"]+)")? (.*?) xml:space="preserve">(.*?)<\/text>/g,
+    (_, x, y, family, size, weight, italic, ls, attrs, text) => `<path transform="translate(${x} ${y})" d="${m.outline(unesc(text), { family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal', letterSpacing: ls ? +ls : undefined })}" ${attrs}/>`)
 }
 
 export interface VideoReport { file: string; frames: number; fps: number; durationMs: number; msPerFrame: number; totalMs: number }

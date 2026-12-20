@@ -30,7 +30,7 @@ const rng = (seed: number) => () => {
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 const BOX = { bx: 'x', by: 'y', bw: 'w', bh: 'h' } as const
 /** What `set` can drive. Box props also take their authoring names (x, y, width, height). */
-const NODE_PROPS = ['opacity', 'scale', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift']
+const NODE_PROPS = ['opacity', 'scale', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'trim', 'order', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift']
 const CAMERA_PROPS = ['cx', 'cy', 'zoom', 'yaw', 'pitch']
 const CURSOR_PROPS = ['x', 'y', 'opacity', 'shape', 'press', 'pulse']
 const SET_ALIAS: Record<string, string> = { x: 'bx', y: 'by', width: 'bw', height: 'bh' }
@@ -81,6 +81,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if (prop === 'stroke') return n.stroke ?? 'none'
     if (prop === 'radius') return n.radius ?? 0
     if (prop === 'blur') return n.blur ?? 0
+    if (prop === 'trim') return n.trim ?? 1
+    if (prop === 'order') return n.order ?? 0
     if (prop === 'text') return n.text ?? ''
     if (prop === 'vis') return n.hidden ? 0 : 1
     if (prop === 'so' || prop === 'co' || prop === 'cs') return 1
@@ -669,7 +671,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   // Finalize: sort, reject overlapping writes, and fill each segment's `from` with the value before it.
   for (const [key, tr] of Object.entries(tracks)) {
     // stable: segments starting together keep compile order, so the later write takes over
-    const handsOff = (prev: Segment, s: Segment) => (retargets.has(s) && (retargets.has(prev) || cameraFit.has(prev))) || (cameraFit.has(s) && tracking.has(prev))
+    const handsOff = (prev: Segment, s: Segment) => (retargets.has(s) && (retargets.has(prev) || cameraFit.has(prev))) || (cameraFit.has(s) && (tracking.has(prev) || (cameraFit.has(prev) && s.t0 > prev.t0))) // a later camera cue may take over a camera move still running, from wherever it is
     tr.segments.sort((a, b) => a.t0 - b.t0 || (handsOff(a, b) || handsOff(b, a) ? 0 : a.t1 - b.t1))
     tr.segments.forEach((s, i) => {
       const prev = tr.segments[i - 1]

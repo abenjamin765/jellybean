@@ -48,3 +48,36 @@ describe('after 01, part 2', () => {
     expect(bad.diagnostics.map((d) => d.code)).toContain('set-prop')
   })
 })
+
+describe('after 02 (The world unfolds)', () => {
+  it('pathLength measures lines, curves and closes', async () => {
+    const { pathLength } = await import('../src/pathlen')
+    expect(pathLength('M0 0H100V50')).toBeCloseTo(150)
+    expect(pathLength('M0 0l30 40z')).toBeCloseTo(100)
+    expect(pathLength('M0 0C0 0 100 0 100 0')).toBeCloseTo(100, 0)
+  })
+  it('trace: a path draws on through a dash the length of the drawn part', async () => {
+    const { path: p, trace } = await import('../src/author')
+    const c = film(trace('line', { duration: 1000, ease: 'linear' }), group({ id: 'g' }, p({ id: 'line', x: 0, y: 0, width: 100, height: 10, d: 'M0 5H100', stroke: '#000' })))
+    expect(c.diagnostics).toEqual([])
+    expect(renderSVG(c, evaluate(c, 0))).not.toContain('d="M0 5H100"')
+    expect(renderSVG(c, evaluate(c, 500))).toContain('stroke-dasharray="50 101"')
+    expect(renderSVG(c, evaluate(c, 1000))).not.toContain('stroke-dasharray')
+  })
+})
+
+describe('after 03 (Follow your curiosity)', () => {
+  it('order: a sibling with a higher order is drawn on top, and order can change over time', () => {
+    const c = film(parallel(at(500, set('a', 'order', 1))), group({ id: 'g' }, rect({ id: 'a', width: 10, height: 10, fill: '#f00' }), rect({ id: 'b', width: 10, height: 10, fill: '#00f' })))
+    const s0 = renderSVG(c, evaluate(c, 0)), s1 = renderSVG(c, evaluate(c, 600))
+    expect(s0.indexOf('#f00')).toBeLessThan(s0.indexOf('#00f'))
+    expect(s1.indexOf('#f00')).toBeGreaterThan(s1.indexOf('#00f'))
+  })
+  it('a camera cue can take over a camera move that is still running', async () => {
+    const { camera } = await import('../src/author')
+    const c = film(parallel(camera.fit('r', { duration: 1000 }), at(500, camera.fit('clock', { duration: 800 }))))
+    expect(c.diagnostics.filter((d) => d.code === 'conflict')).toEqual([])
+    const z = c.tracks['camera:zoom'].segments[1]
+    expect(z.from).not.toBe(c.tracks['camera:zoom'].segments[0].to) // it starts from mid-move, not from where the first move would have landed
+  })
+})

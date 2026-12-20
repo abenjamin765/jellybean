@@ -36,3 +36,61 @@ clock resets, and the music crosses from a warm D-major pad to a brighter F-majo
 - Tests: `test/moments.test.ts`.
 
 **Still open:** gradients (a radial fill would replace the full-frame "wash" rects); mixer-style gain automation.
+
+## 02 · The world unfolds (maps)
+
+**What it is.** 13 s, rendered through the WebGL depth renderer. A search field; "coffee" is typed; a pin drops on a
+crossing; 40 streets grow out from it in order of distance; lots, parks and a river fill in; buildings rise; the
+camera tilts 38° and the flat map is a paper city (three height bands of roofs on their own planes, each casting a
+shadow); a blue route draws itself to a café marker; the camera comes down to it on a two-note chime.
+
+**Hard or missing**
+- **No way to draw a line on.** Streets and the route are what this film is about, and the engine had no draw-on.
+  Streets became rectangles whose size (and, for the ones growing left or up, position too) are animated by hand;
+  the route first had to be four rectangles, so it couldn't turn a corner smoothly, and one segment sat mid-block
+  because my coordinates were off and nothing showed the path as a whole. Anything diagonal or curved was impossible.
+- **Translucent layers went dark in depth.** Buildings fading in on their planes turned grey-brown mid-fade, and
+  shadows were heavier than designed. The compositor multiplied resvg's already-premultiplied pixels by alpha a
+  second time. This has affected every depth film with a translucent layer, including the commercial's shadows.
+- **resvg crashed** on one frame: a group fading out while the camera was zoomed 2.6× on a child with a drop
+  shadow (opacity group + filter). It aborts the whole process, so it can't be caught. I found the frame with a new
+  `scripts/scan-frames.mts` and worked around it with a paper veil in screen space.
+- **No extrusion.** "A dimensional miniature city" became floating roofs with shadows. It reads as a paper model,
+  which suits the film, but buildings have no walls.
+- **Depth is slow:** 4 min for 13 s (600 ms a frame, SwiftShader).
+- No rotation, so no diagonal avenues.
+
+**Engine changes (before film 03)**
+- `trim` on paths (0…1) and `trace(t)` to draw a stroke on from its start. resvg ignores `pathLength`, so the
+  renderer measures the path itself (`src/pathlen.ts`: lines, curves, arcs) and turns trim into a dash. The route is
+  now one path with rounded corners.
+- Depth compositor blends premultiplied pixels correctly (`src/gl.ts`).
+- `scripts/scan-frames.mts`: renders every N ms at low res to find the frame that crashes the rasterizer.
+
+**Still open:** extruded layers (walls); a renderer guard for the resvg opacity + filter crash; rotation.
+
+## 03 · Follow your curiosity (visual discovery)
+
+**What it is.** 13 s, flat. A picture of a reading nook; the cursor rests on it and a Save pill appears; on click
+the camera draws back and 14 related pictures come out from behind it into a masonry grid; the cursor falls for a
+lamp, the camera follows it across to a constellation of lights while the first collection shrinks and fades; a
+board comes up under the new pictures, a title arrives, and the grid tightens into a mood board. All 25 pictures
+are drawn from shapes and blur (13 kinds: nook, shelf, lamp, pendant, candle, string lights, sconce, window…).
+
+**Hard or missing**
+- **Draw order is layout order.** Pictures "emerging from behind" the hero were drawn over it, because the hero
+  sits in the middle column and later columns paint later. The workaround was `lift` (an internal track morphs use)
+  to pull the hero above the scene for 1.5 s. There was no way to say "draw this on top" without moving it in the layout.
+- **Camera moves couldn't hand off.** "The camera follows it into a new constellation" is one gesture made of two
+  fits (onto the lamp, then across to the new board). Starting the second before the first landed was a `conflict`
+  error, so the first had to be cut short and the move had a visible seam.
+- **The empty flight.** My first cut faded the old collection before the new one existed, so a whole second of the
+  film was blank paper. That was a direction mistake, not an engine gap, but the contact sheet caught it and the
+  cue list didn't.
+- **Pictures are the expensive part.** Every picture is code. Blur (added after film 01) made the warm light work;
+  without it the lamps would have been flat discs.
+
+**Engine changes (before film 04)**
+- `order` on any node: drawing order among siblings (animatable as a step), independent of layout.
+- A camera cue that starts while another camera move is still running takes over from wherever the camera is
+  (two cues starting at the same moment are still a conflict). The film's flight is now one continuous move.

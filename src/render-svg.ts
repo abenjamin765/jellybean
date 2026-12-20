@@ -1,6 +1,7 @@
 // Frame → SVG string. Pure and DOM-free: the browser player and the offline exporter call the
 // same function, so what you preview is byte-for-byte what you export.
 import { alignOffset, breakLines, visibleEnd } from './lines'
+import { pathLength } from './pathlen'
 import type { Compiled, Frame, Resolved, Value } from './model'
 
 const n3 = (v: number) => String(Math.round(v * 1000) / 1000)
@@ -55,6 +56,9 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     return x1 < 0 || y1 < 0 || x0 > FW || y0 > FH
   }
   const lifted: [Resolved, Inherit][] = []
+  /** Children in drawing order: by `order` (animatable), ties in source order. */
+  const byOrder = (cs: Resolved[]) => cs.some((ch) => ch.order !== undefined || typeof v[`${ch.id}:order`] === 'number')
+    ? cs.map((ch, i) => [num(`${ch.id}:order`, ch.order ?? 0), i, ch] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((e) => e[2]) : cs
 
   const node = (n: Resolved, inh: Inherit = { o: 1, tx: 0, ty: 0 }, top = false): string => {
     // depth passes: a layer is drawn only in its own pass; the passes to a layer keep ancestors' transforms, not their bodies
@@ -120,7 +124,9 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     } else if (n.chrome) {
       body = chrome(n.chrome)
     } else if (n.type === 'path' && n.d) {
-      body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}/>`
+      const trim = num(`${n.id}:trim`, n.trim ?? 1), L = trim < 0.999 ? pathLength(n.d) : 0
+      const dash = trim < 0.999 ? ` stroke-dasharray="${n3(Math.max(0, trim) * L)} ${n3(L + 1)}"` : ''
+      if (trim > 0.001) body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}${dash}/>`
     }
     if (bodyless) body = ''
     const so = num(`${n.id}:so`, 1) // surface (own body) opacity
@@ -128,7 +134,7 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     else if (so < 0.999 && body) body = `<g opacity="${n3(so)}">${body}</g>`
     const cs = num(`${n.id}:cs`, 1), ctx = num(`${n.id}:ctx`, 0), cty = num(`${n.id}:cty`, 0), co = num(`${n.id}:co`, 1)
     const inner: Inherit = cs !== 1 || ctx || cty ? { ...here, exact: false } : here
-    let kids = n.clip && offscreen(here, x, y, w, h, 0) ? '' : n.children.map((ch) => node(ch, inner)).join('') // clipped away entirely
+    let kids = n.clip && offscreen(here, x, y, w, h, 0) ? '' : byOrder(n.children).map((ch) => node(ch, inner)).join('') // clipped away entirely
     if (co <= 0.001) kids = ''
     else if (kids && (cs !== 1 || ctx || cty || co < 0.999)) // content transform (morphs): p → p·cs + (ctx, cty)
       kids = `<g${cs !== 1 || ctx || cty ? ` transform="translate(${n3(ctx)} ${n3(cty)}) scale(${n3(cs)})"` : ''}${co < 0.999 ? ` opacity="${n3(co)}"` : ''}>${kids}</g>`

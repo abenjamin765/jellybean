@@ -944,6 +944,10 @@
         "opacity": {
           "type": "number"
         },
+        "order": {
+          "description": "Drawing order among its siblings (higher is drawn later, on top; default 0, ties keep source order). Layout order is unchanged, so a picture can sit in a grid's middle and still be drawn above its neighbours. Animate with `set(t, 'order', n)` (a step).",
+          "type": "number"
+        },
         "radius": {
           "type": "number"
         },
@@ -993,6 +997,10 @@
             "end"
           ],
           "type": "string"
+        },
+        "trim": {
+          "description": "Path only: how much of the stroke is drawn, 0…1 from the path's start (draw-on lines). Animate with `set(t, 'trim', v)` or `trace(t)`.",
+          "type": "number"
         },
         "type": {
           "enum": [

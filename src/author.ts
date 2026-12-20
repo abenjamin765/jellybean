@@ -48,6 +48,8 @@ export const type = (t: Targetish, text: string, o: { interval?: number; score?:
 export const state = (t: Targetish, name: string, o: { duration?: number } = {}): Cue => ({ action: 'state', target: tid(t), state: name, ...o })
 export const morph = (from: Targetish, to: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'morph', target: tid(from), to: tid(to), ...o })
 export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
+/** Draw a path's stroke on from its start (its `trim` from 0 to 1). */
+export const trace = (t: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => sequence(set(t, 'trim', 0), set(t, 'trim', 1, { duration: o.duration ?? 900, ease: o.ease ?? 'inOut' }))
 /** Draw attention to a target with a ring (its stroke), or take the ring away (`on: false` removes the stroke:
  *  for targets that have no stroke of their own). */
 export const highlight = (t: Targetish, o: { on?: boolean; color?: string; width?: number; duration?: number } = {}): Cue =>

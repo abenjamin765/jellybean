@@ -44,7 +44,9 @@ export class DepthGL {
     const g = new THREE.PlaneGeometry(w, h)
     const uv = g.attributes.uv as THREE.BufferAttribute // texture rows run top-down: flip v
     for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i))
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false }))
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false,
+      // resvg pixels are already premultiplied: blend them as such, without three's premultipliedAlpha (which multiplies by alpha again and darkens anything translucent)
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }))
     m.position.set(x + w / 2, -(y + h / 2), z)
     m.renderOrder = order
     scene.add(m)

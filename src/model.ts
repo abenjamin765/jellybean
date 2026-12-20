@@ -38,6 +38,11 @@ export interface Node {
   shadow?: Shadow
   clip?: boolean
   opacity?: number
+  /** Drawing order among its siblings (higher is drawn later, on top; default 0, ties keep source order). Layout
+   *  order is unchanged, so a picture can sit in a grid's middle and still be drawn above its neighbours. Animate with `set(t, 'order', n)` (a step). */
+  order?: number
+  /** Path only: how much of the stroke is drawn, 0…1 from the path's start (draw-on lines). Animate with `set(t, 'trim', v)` or `trace(t)`. */
+  trim?: number
   /** Gaussian blur of the node and its subtree, in px (standard deviation). Animate with `set(t, 'blur', v)`; states can change it. */
   blur?: number
   /** Laid out (so it has a box) but takes no space and is not drawn. States toggle it. */

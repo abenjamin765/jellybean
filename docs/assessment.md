@@ -113,6 +113,22 @@ The library is young, and a fourth genre (say, a mobile onboarding flow or a dat
 - the player redraws the whole SVG each frame (fine at current scene sizes)
 - MP4s are not yet checked in PowerPoint, Keynote or Google Slides
 
+## Second film from a captured library (Clio, 2026-12-19)
+
+The test: once a product library exists, how long does a *second* film take? The Director thread made the first Clio film. I wrote a different one, "the photographer checks the wedding's portrait plan" (`products/clio/films/plan.ts`, local, gitignored), using only `products/clio/lib` and its manifest.
+
+- **Time:** 1 min 25 s on the wall clock, from reading the manifest to an acceptable 11.5 s MP4: 30 lines of code, 3 renders, MP4 export 29 s. The engine renders 42 ms per frame.
+- **Caveat: the time is optimistic.** I built the library an hour earlier and knew its part paths, and an agent types fast. For a person new to the library, reading the manifest's paths is most of the work. The meaningful numbers are 3 renders and 2 hand workarounds.
+- **First film, for comparison:** the Director's files for the first film carry mtimes from 20:17 to 20:31 (about 14 min). That film included art direction, a critic pass and image backdrops, and had 6 library gaps to work around. Its full elapsed time isn't recorded in the repo, so the two aren't strictly comparable.
+- **Gaps and workarounds hit:**
+  1. There's no plan-page title prop. `ShootHeader`, with its text overridden, stands in: same type and layout, and the button label becomes "Approve this plan".
+  2. The nav was captured on Overview, with no "current page" option, so I moved the highlight by hand. The Director hit the same gap.
+  3. There's no full-page backdrop, so the film uses a flat page colour instead of Clio's gradient.
+  4. The "Approve this plan" click has no after-state, so the film ends on the press.
+  5. Shot-list rows have no hover state.
+  6. 20 overflow warnings from captured text widths. Nothing visible, but noisy.
+- **Verdict:** with a library, a short product film is now a few minutes of work for an agent, and the code is short and readable (screens as columns of props, cues addressed by manifest paths). What still costs time is the library's coverage: after-states, page-level props, a current-state option. That's the capture tool's job, and it's next.
+
 ## In one line
 
 Describing what an interface does, and getting it identically in every format, is much easier here than by hand. Composing a new kind of film still means extending the library, and text and layout remain manual.

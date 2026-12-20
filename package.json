@@ -1,6 +1,6 @@
 {
   "name": "shapes-jellybean",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Describe an interface and what happens to it; get a deterministic film that plays in the browser and exports to MP4, WebP, GIF, PNG, SVG and a web page.",
   "type": "module",
   "license": "MIT",

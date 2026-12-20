@@ -1,5 +1,5 @@
 // Build the npm package into dist/: the library and CLI as ES modules for Node (dependencies stay external),
-// the browser player as one script, and type declarations.   node scripts/build-package.mjs
+// the browser player and compiler as one script each, and type declarations.   pnpm build (under tsx: it imports src/publish.ts)
 import { build } from 'vite'
 import { builtinModules } from 'node:module'
 import { execFileSync } from 'node:child_process'

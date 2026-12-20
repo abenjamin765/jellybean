@@ -549,9 +549,11 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         return land + 130
       }
       case 'set': {
-        const node = target(cue.target, path)
+        // 'camera' (cx, cy, zoom, yaw, pitch) and 'cursor' are actors, not nodes: set drives them directly
+        const node = cue.target === 'camera' || cue.target === 'cursor' ? { id: cue.target } : target(cue.target, path)
         if (!node) return t
         const d = cue.duration ?? 0
+        if (node.id === 'camera') follow = undefined // a hand-driven camera stops tracking the last fit
         write(node.id, cue.prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
         return t + d
       }

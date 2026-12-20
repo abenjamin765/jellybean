@@ -23,7 +23,7 @@ export const film = (stage: Node, script: Cue, o: Partial<Parameters<typeof prod
 export const label = (id: string, s: string, size = 15, weight = 500, fill: string = theme.body) =>
   text({ id, text: s, font: { size, weight }, fill })
 
-export const card = (id: string, o: Partial<Node>, ...children: Node[]) =>
+export const card = (id: string, o: Omit<Parameters<typeof column>[0], 'id'>, ...children: Node[]) =>
   column({ id, kind: 'rect', pad: 18, gap: 10, radius: 16, fill: theme.surface, shadow: { y: 10, blur: 30, color: theme.shadow, opacity: 0.08 }, ...o }, ...children)
 
 /** A grey line standing in for text that isn't the point. */

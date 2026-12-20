@@ -100,6 +100,6 @@ if (flag('sheet') !== undefined) {
 // --publish: a static folder for the web (embed page + player + fonts) beside the formats exported above
 if (args.includes('--publish')) {
   const title = flag('title') ?? basename(input).replace(/\.\w+$/, '')
-  ;(report.files as string[]).push(...await publish(c, out, baseDir, { title, description: `${title}: an animated interface demo` }))
+  ;(report.files as string[]).push(...await publish(c, out, baseDir, { title, description: `${title}: an animated interface demo`, ...('tracks' in src ? {} : { source: src }) }))
 }
 console.log(JSON.stringify(report, null, 2))

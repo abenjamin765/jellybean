@@ -68,9 +68,10 @@ Other outputs, from the same source:
 | Want | Flags |
 |---|---|
 | Animated WebP / GIF | `--webp`, `--gif` (add `--width 640 --fps 25` for smaller files) |
+| Transparent video | `background: 'none'` in the production, then `--webm` (VP9 with alpha, for the web) or `--mov` (ProRes 4444, for video editors) |
 | Stills | `--png 1200,4500` (ms), standalone SVG: `--svg 4500` |
 | Contact sheet | `--sheet cues` (one frame per cue end) or `--sheet 12` (evenly spaced) |
-| A web page | `--publish --title "Find anything"` (embed page + player + fonts + downloads) |
+| A web page | `--publish --title "Find anything"` (embed page + player + fonts + downloads, plus live parameters and a scroll-driven demo) |
 | Inspect a moment | `--inspect 4500` (every named node's box, camera and cursor at that time) |
 
 ## Watch and rehearse
@@ -97,7 +98,20 @@ If a dev server for this project is already running, `pnpm rehearse` and `pnpm d
 <script src="player.js"></script>
 ```
 
-`--publish` writes exactly this page next to the bundled player and fonts. The player renders every frame through the same `evaluate → renderSVG` path as export. If the viewer prefers reduced motion, it shows the poster and waits for play.
+`--publish` writes this page next to the bundled player and fonts, with downloads of the formats you exported. The player renders every frame through the same `evaluate → renderSVG` path as export. If the viewer prefers reduced motion, it shows the poster and waits for play.
+
+The same embed can do more:
+
+- **Loop seamlessly** for a landing page: `direction: 'landing'` (restrained motion, `loop: true`), or `loop: true` with any direction. Everything eases back to its first frame, so the player, GIF, WebP and MP4 loop with no seam.
+- **Sit on any background:** `background: 'none'` makes the film transparent in the player, PNG, WebP, WebM and MOV.
+- **Play as the page scrolls:** add `scroll` to the embed, or `scroll="#section"` to follow a tall section around a sticky player. See `examples/embed/scroll.html`.
+- **Change its words and colours live:** `data-param-product-name="Orbit"` on the embed, or `player.set({ productName: 'Orbit', accent: '#e5484d' })`, recompiles in the page in about 10 ms (the compiler loads on first use).
+
+```bash
+pnpm export examples/embed/live.ts --webm --webp --publish --title "Meet Orbit"
+```
+
+The published page shows the film, a form for its parameters, and a scroll-driven copy.
 
 ## Change it without touching the choreography
 
@@ -107,7 +121,7 @@ If a dev server for this project is already running, `pnpm rehearse` and `pnpm d
   ```
   Text is re-measured and every cue re-aims.
 - **Theme.** Every prop paints with `theme.*` tokens. Pass `theme: { accent: '#ff8a4c', … }` to `production()`, or the same keys as params.
-- **Direction.** `direction: 'commercial' | 'tutorial'`, or your own `{ tempo, ease, reveal, hold, zoom }`, changes pacing and motion treatment but never which cues happen:
+- **Direction.** `direction: 'commercial' | 'tutorial' | 'landing'`, or your own `{ tempo, ease, reveal, hold, zoom, loop }`, changes pacing and motion treatment but never which cues happen:
   ```bash
   pnpm export examples/follow.ts --direction tutorial
   ```

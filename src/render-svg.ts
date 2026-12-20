@@ -171,10 +171,25 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
   }
 
   const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
+  // the cursor actor drawn at screen point (px, py): click pulse ring (the touch cursor's is a soft filled ripple), then the shape
+  const cursorAt = (px: number, py: number) => {
+    const k = (H / 720) * 1.25 * (1 - 0.12 * num('cursor:press', 0))
+    const cursorOpacity = num('cursor:opacity', 1)
+    const pulse = num('cursor:pulse', 0), touch = v['cursor:shape'] === 'touch'
+    const ring = pulse > 0.001 && pulse < 0.999 && cursorOpacity > 0.001
+      ? `<circle cx="${n3(px)}" cy="${n3(py)}" r="${n3((H / 720) * (touch ? 17 + 22 * pulse : 4 + 20 * pulse))}" fill="${touch ? '#111' : 'none'}" fill-opacity="${n3(0.12 * (1 - pulse))}" stroke="${touch ? '#111' : '#2f80ed'}" stroke-opacity="${n3((touch ? 0.25 : 0.7) * (1 - pulse))}" stroke-width="${n3((H / 720) * 2)}"/>`
+      : ''
+    const shape = SHAPES[String(v['cursor:shape'] ?? 'arrow')] as ((p: number) => string) | undefined
+    // a cursor wholly outside the frame is not drawn: resvg panics on an opacity layer with nothing on canvas
+    const inFrame = px + 40 * k > 0 && py + 40 * k > 0 && px < W && py < H
+    const cursor = cursorOpacity > 0.001 && inFrame
+      ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(shape ? H / 720 * 1.25 : k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}>${shape ? shape(num('cursor:press', 0)) : `<path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`}</g>`
+      : ''
+    return ring + cursor
+  }
   if (dp?.hud) { // screen layers + cursor, over the 3D frame
     const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n, { o: 1, tx: 0, ty: 0, screen: true })).join('')
-    const op = num('cursor:opacity', 1), k = (H / 720) * 1.25 * (1 - 0.12 * num('cursor:press', 0)), at0 = dp.hud.cursor
-    const cur = at0 && op > 0.001 ? `<g id="cursor" transform="translate(${n3(at0[0])} ${n3(at0[1])}) scale(${n3(k)})"${op < 1 ? ` opacity="${n3(op)}"` : ''}><path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>` : ''
+    const at0 = dp.hud.cursor, cur = at0 ? cursorAt(at0[0], at0[1]) : ''
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs>${hud}${cur}</svg>`
   }
   if (dp?.view) { // one depth pass in world space: base (with background) or a single layer (transparent)
@@ -195,19 +210,6 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
   // space at a constant size.
   const px = (num('cursor:x', c.cursor.start[0]) - cx) * z + W / 2
   const py = (num('cursor:y', c.cursor.start[1]) - cy) * z + H / 2
-  const k = (H / 720) * 1.25 * (1 - 0.12 * num('cursor:press', 0))
-  const cursorOpacity = num('cursor:opacity', 1)
-  // click pulse: a ring out from the hotspot; the touch cursor's is a soft filled ripple
-  const pulse = num('cursor:pulse', 0), touch = v['cursor:shape'] === 'touch'
-  const ring = pulse > 0.001 && pulse < 0.999 && cursorOpacity > 0.001
-    ? `<circle cx="${n3(px)}" cy="${n3(py)}" r="${n3((H / 720) * (touch ? 17 + 22 * pulse : 4 + 20 * pulse))}" fill="${touch ? '#111' : 'none'}" fill-opacity="${n3(0.12 * (1 - pulse))}" stroke="${touch ? '#111' : '#2f80ed'}" stroke-opacity="${n3((touch ? 0.25 : 0.7) * (1 - pulse))}" stroke-width="${n3((H / 720) * 2)}"/>`
-    : ''
-  const shape = SHAPES[String(v['cursor:shape'] ?? 'arrow')] as ((p: number) => string) | undefined
-  // a cursor wholly outside the frame is not drawn: resvg panics on an opacity layer with nothing on canvas
-  const inFrame = px + 40 * k > 0 && py + 40 * k > 0 && px < W && py < H
-  const cursor = cursorOpacity > 0.001 && inFrame
-    ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(shape ? H / 720 * 1.25 : k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}>${shape ? shape(num('cursor:press', 0)) : `<path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`}</g>`
-    : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${ring}${cursor}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${cursorAt(px, py)}</svg>`
 }
 

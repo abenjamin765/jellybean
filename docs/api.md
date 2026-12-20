@@ -107,12 +107,15 @@ layouts: {
 ## production(opts)
 
 ```ts
-production({ size, layouts?, fps?, background?, seed?, fonts, stage, script, tail?, poster?, params?, direction?, theme? })
+production({ size, layouts?, fps?, background?, seed?, fonts, stage, script, tail?, loop?, poster?, params?, direction?, theme? })
 ```
 
+- **`background: 'none'`** is transparent. PNG, animated WebP, WebM (VP9) and MOV (ProRes 4444) keep the alpha, and so does the player; MP4 has none (black), GIF only on/off.
+- **`loop: true`** makes a seamless loop. After `tail`, every value that moved eases back to its start over 700 ms, so the last frame flows into the first. The player loops it without the `loop` attribute, and exports leave out the repeated frame. A value that can't ease (text, a `'none'` paint) snaps at the loop point and is reported as `loop-seam`.
 - **`theme`** is a partial override of `THEME` (src/theme.ts). Every token is also exposed as a colour param.
 - **`params`** is `{ name: { type: 'string' | 'number' | 'color', default, description?, min?, max? } }`. Use `p<T>('name')` for a typed placeholder in TS.
-- **`direction`** is `'commercial'`, `'tutorial'`, or an object `{ name, tempo?, ease?, reveal?: { from?, stagger? }, hold?, zoom? }`.
+- **`direction`** is `'commercial'`, `'tutorial'`, `'landing'`, or an object `{ name, tempo?, ease?, reveal?: { from?, stagger? }, hold?, zoom?, loop? }`.
+  - `landing` is for a landing-page hero: fades, soft eases, small staggers, gentler camera zoom, and `loop: true`.
   - `tempo` scales every time.
   - `hold` adds stillness after clicks, states, drags and typing.
   - `zoom` scales camera zoom limits.
@@ -188,13 +191,14 @@ pnpm generate dir/spec.json --product Name [--out dir/lib] [--fiction map.json] 
 import { compile, assertValid } from './src/compile'
 import { evaluate } from './src/timeline'
 import { renderSVG } from './src/render-svg'
-import { renderPNG, renderMP4, renderAnimation, renderContactSheet, renderStandaloneSVG } from './src/export'
+import { renderPNG, renderMP4, renderVideo, renderAnimation, renderContactSheet, renderStandaloneSVG } from './src/export'
 
 const c = assertValid(compile(source, { baseDir, params: { headline: 'Hi' }, direction: 'tutorial' }))
 const frame = evaluate(c, 4200)          // { t, values: { 'app.title:opacity': 1, 'camera:zoom': 1.3, … }, active: [cues] }
 const svg = renderSVG(c, frame)          // pure string
 const png = renderPNG(c, 4200, baseDir, 640)
 await renderMP4(c, 'out.mp4', baseDir, { fps: 30, workers: 8 })
+await renderVideo(c, 'out.webm', baseDir, { format: 'webm' })   // 'mp4' | 'webm' (VP9, alpha) | 'mov' (ProRes 4444, alpha)
 await renderAnimation(c, 'out.webp', baseDir, { format: 'webp', width: 640 })
 await renderContactSheet(c, 'sheet.png', baseDir, { at: 'cues' })
 ```
@@ -206,17 +210,19 @@ await renderContactSheet(c, 'sheet.png', baseDir, { at: 'cues' })
 ## CLI
 
 ```bash
-pnpm export <file.ts|file.json> [--out dir] [--params file.json|{json}] [--direction name] [--png ms,…] [--svg ms,…] [--mp4] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--fps n] [--workers n] [--inspect ms]
+pnpm export <file.ts|file.json> [--out dir] [--params file.json|{json}] [--direction name] [--png ms,…] [--svg ms,…] [--mp4] [--webm] [--mov] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--fps n] [--workers n] [--inspect ms]
 ```
 
 It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments. JSON input is schema-validated first.
 
 ## Player (`<ui-production>`)
 
-- **Attributes:** `src`, `assets` (base URL for fonts), `autoplay`, `loop`, `aria-label`.
-- **Properties:** `production` (get or set a compiled object), `duration`, `currentTime`, `paused`.
-- **Methods:** `play()`, `pause()`, `seek(ms)`.
-- **Events:** `load`, `timeupdate`.
+- **Attributes:** `src`, `assets` (base URL for fonts), `autoplay`, `loop`, `aria-label`, `scroll`, `data-param-*`, `source`, `compiler`.
+- **Properties:** `production` (get or set a compiled object), `duration`, `currentTime`, `paused`, `scrollRange`, `scrollProgress`, `lastCompileMs`.
+- **Methods:** `play()`, `pause()`, `seek(ms)`, `set(params)`.
+- **Events:** `load`, `timeupdate`, `paramschange`.
+- **Scroll-driven playback.** `scroll` makes time follow the page instead of the clock: 0 when the element's top enters at the bottom of the viewport, the end when its bottom leaves at the top. `scroll="#track"` follows another element, such as a tall section around a sticky player. In JS, `player.scrollRange = { start, end }` uses document scroll offsets in px, and `null` hands time back to the clock. The frame is a pure function of the scroll position, so scrolling up rewinds. The controls hide meanwhile; with reduced motion, the poster frame stays.
+- **Live parameters.** `await player.set({ productName: 'Orbit', accent: '#e5484d' })` re-binds the production's `params` and recompiles in the page, with the same compile as the CLI, so text re-measures and cues re-aim. The current time is kept, and it resolves to the compile time in ms. `data-param-product-name="Orbit"` does the same on load and when the attribute changes. The first call loads `compiler.js` (beside the assets, or the `compiler` attribute) and `source.json` (beside `src`, or the `source` attribute), both written by `--publish`. Measured in Chromium: about 220 ms for the first call including loading, then about 10 ms per change. player.js is about 6 KB gzipped; compiler.js about 180 KB gzipped, fetched only on first `set()`.
 - **Keys:**
   - Space or K: play/pause
   - ← and →: 1 s (with Shift: 100 ms)
@@ -226,6 +232,7 @@ It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments
 
 | Code | Level | Meaning |
 |---|---|---|
+| `loop-seam` | warning | A looping production has a value that can't ease back to its start (it snaps at the loop point) |
 | `missing-target`, `ambiguous-target` | error | A cue's target id matches nothing, or several things |
 | `missing-state` | error | `state(t, name)` where the node has no such state |
 | `type-target` | error | `type` on a node that is not text |

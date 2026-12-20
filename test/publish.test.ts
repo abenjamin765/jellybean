@@ -43,6 +43,8 @@ describe('hero 06: one source, published everywhere', () => {
       expect(html, f).toContain(f.startsWith('video') || f === 'poster.png' ? `href="${f}"` : f)
     }
     for (const f of c.fonts) expect(existsSync(join(out, f.src))).toBe(true)
+    // the page also shows a scroll-driven copy of the film
+    expect(html).toContain('scroll="#track"')
   })
 
   it('the embedded player, seeked to T, matches the PNG, MP4, WebP and GIF frames at T', async () => {
@@ -57,7 +59,7 @@ describe('hero 06: one source, published everywhere', () => {
     await page.goto('http://site.test/')
     await page.waitForFunction(() => (document.querySelector('ui-production') as any)?.production && document.fonts.status === 'loaded' && document.fonts.size >= 4)
     await page.evaluate((t) => { const p = document.querySelector('ui-production') as any; p.pause(); p.seek(t) }, T)
-    const el = page.locator('ui-production')
+    const el = page.locator('ui-production').first()
     const box = (await el.boundingBox())!
     const shot = join(out, 'player.png')
     writeFileSync(shot, await page.screenshot({ clip: { x: box.x, y: box.y, width: 1280, height: 720 } }))

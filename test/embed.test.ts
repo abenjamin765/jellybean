@@ -1,9 +1,11 @@
 // The web player embedded in a page: scroll-driven playback and live parameters (in Chromium).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromium, type Browser, type Page } from 'playwright'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { assertValid, compile } from '../src/compile'
-import { compilerBundle, playerBundle } from '../src/publish'
+import { compilerBundle, playerBundle, publish } from '../src/publish'
 import loop from '../examples/embed/loop'
 import live from '../examples/embed/live'
 
@@ -88,4 +90,16 @@ describe('live parameters', () => {
     await page.evaluate(() => document.querySelector('ui-production')!.setAttribute('data-param-product-name', 'Lumen Studio'))
     await page.waitForFunction(() => JSON.stringify((document.querySelector('ui-production') as any).production.scene).includes('"Studio."'))
   }, 60_000)
+})
+
+describe('--publish with the source', () => {
+  it('ships the compiler and source, a form for the parameters and a scroll-driven copy', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'embed-pub-'))
+    await publish(liveC, out, baseDir, { title: 'Meet Orbit', description: 'demo', source: live })
+    for (const f of ['index.html', 'player.js', 'compiler.js', 'source.json']) expect(existsSync(join(out, f)), f).toBe(true)
+    const html = readFileSync(join(out, 'index.html'), 'utf8')
+    expect(html).toContain('data-param="productName"')
+    expect(html).toContain('type="color"')
+    expect(html).toContain('scroll="#track"')
+  }, 120_000)
 })

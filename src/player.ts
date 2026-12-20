@@ -118,7 +118,7 @@ export class UIProduction extends HTMLElement {
   }
 
   attributeChangedCallback(name: string, old: string | null, now: string | null) {
-    if (!this.isConnected || old === now) return
+    if (!this.isConnected || !this.#view || old === now) return // before connectedCallback, which reads both itself
     if (name === 'scroll') this.#scrollAttr()
     else if (now) this.#load()
   }

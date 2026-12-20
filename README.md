@@ -1,4 +1,4 @@
-# ui-motion
+# JellyBean
 
 Describe an interface and what happens to it. Get a deterministic, seekable film that plays in the browser and exports to MP4, animated WebP, GIF, PNG, SVG and a ready-to-host web page, frame-identical everywhere.
 
@@ -10,6 +10,33 @@ script: sequence(
   camera.fit(search, { maxZoom: 1.6 }),
 )
 ```
+
+Site, gallery and docs: [shapeslab.dev/jellybean](https://shapeslab.dev/jellybean/). MIT licensed.
+
+## Install from npm
+
+Node 22.18 or later (it runs your `.ts` production directly), and `ffmpeg` on your PATH for MP4.
+
+```bash
+npm install shapes-jellybean
+```
+
+Your project's `package.json` needs `"type": "module"`. A production imports from the package:
+
+```ts
+import { column, production, reveal, sequence } from 'shapes-jellybean'
+import { Headline, INTER, theme } from 'shapes-jellybean/props'
+```
+
+```bash
+npx jellybean film.ts --mp4 --publish --title "My film" --out out/film
+```
+
+`jellybean-capture` and `jellybean-generate` turn a web page into props (capture needs `playwright` installed).
+
+## Work in this repository
+
+`pnpm build` writes the npm package to `dist/`.
 
 ```bash
 pnpm install

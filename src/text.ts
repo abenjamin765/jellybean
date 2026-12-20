@@ -4,6 +4,7 @@ import * as fontkit from 'fontkit'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Font } from './model'
+import { assetPath } from './asset'
 
 export interface FontSpec { size: number; weight?: number; style?: 'normal' | 'italic'; family?: string; lineHeight?: number; letterSpacing?: number }
 export interface Measurer {
@@ -23,7 +24,7 @@ const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
 export const graphemes = (s: string) => Array.from(segmenter.segment(s), (g) => g.segment)
 
 /** `read` supplies a font file's bytes by its `src` (the browser compiler passes fetched fonts). */
-export function createMeasurer(fonts: Font[], baseDir: string, read: (src: string) => Uint8Array = (src) => readFileSync(resolve(baseDir, src))): Measurer {
+export function createMeasurer(fonts: Font[], baseDir: string, read: (src: string) => Uint8Array = (src) => readFileSync(assetPath(baseDir, src))): Measurer {
   const loaded = fonts.map((f) => ({ ...f, face: fontkit.create(read(f.src) as Buffer) as fontkit.Font }))
   /** Like CSS font matching: the declared family, the requested style if there is one (else normal), the closest weight. */
   const file = (spec: FontSpec) => {

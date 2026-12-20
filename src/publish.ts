@@ -1,6 +1,7 @@
 // H06 publish: a self-contained static folder for the web: the embed page, the bundled player, the
 // production's fonts and poster, and downloads of every format exported from the same source.
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { assetPath } from './asset'
 import { dirname, join, resolve } from 'node:path'
 import type { Compiled, Source } from './model'
 import type { Param } from './params'
@@ -9,6 +10,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 /** Bundle the player (Vite/Rollup, IIFE) so the page needs no build step or module server. */
 export async function playerBundle(): Promise<string> {
+  const built = new URL('./player.js', import.meta.url) // an installed package ships it prebuilt beside this module
+  if (existsSync(built)) return readFileSync(built, 'utf8')
   const { build } = await import('vite')
   const out = (await build({ logLevel: 'silent', configFile: false, build: { write: false, minify: true, lib: { entry: new URL('./player.ts', import.meta.url).pathname, formats: ['iife'], name: 'UIMotion' } } })) as { output: { code: string }[] }[]
   return out[0].output[0].code
@@ -16,6 +19,8 @@ export async function playerBundle(): Promise<string> {
 
 /** The browser compiler (ES module) the player loads on its first set(): compile + fontkit, no file system. */
 export async function compilerBundle(): Promise<string> {
+  const built = new URL('./compiler.js', import.meta.url) // an installed package ships it prebuilt beside this module
+  if (existsSync(built)) return readFileSync(built, 'utf8')
   const { build } = await import('vite')
   const stub = new URL('./stub-node.ts', import.meta.url).pathname
   const out = (await build({ logLevel: 'silent', configFile: false, resolve: { alias: { 'node:fs': stub, 'node:path': stub, fs: stub, path: stub } }, define: { 'process.env.NODE_ENV': '"production"' },
@@ -40,7 +45,7 @@ export async function publish(c: Compiled, out: string, baseDir: string, o: { ti
   for (const src of [...c.fonts.map((f) => f.src), ...(c.images ?? [])]) { // same relative paths as in the production, so `assets="./"` resolves them
     const to = join(out, src)
     mkdirSync(dirname(to), { recursive: true })
-    copyFileSync(resolve(baseDir, src), to)
+    copyFileSync(assetPath(baseDir, src), to)
   }
   const downloads = [['video.mp4', 'MP4 (H.264) · slides, social'], ['video.webm', 'WebM (VP9, alpha) · web, transparent'], ['video.mov', 'MOV (ProRes 4444, alpha) · video editors'],
     ['video.webp', 'Animated WebP · web loops'], ['video.gif', 'GIF · legacy embeds'], ['poster.png', 'Poster PNG · documents, thumbnails']]

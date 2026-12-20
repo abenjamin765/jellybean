@@ -288,7 +288,7 @@ export function writeLibrary(spec: ProductSpec, dir: string, o: { product: strin
   return { moduleFile, manifest }
 }
 
-if (process.argv[1] && import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === (await import('node:url')).pathToFileURL((await import('node:fs')).realpathSync(process.argv[1])).href) { // realpath: an npm bin is a symlink
   const { readFileSync } = await import('node:fs')
   const args = process.argv.slice(2), flag = (k: string) => { const i = args.indexOf(`--${k}`); return i < 0 ? undefined : args[i + 1] }
   if (!args[0]) { console.error('usage: pnpm generate <spec.json> --product Name [--out dir] [--fiction map.json] [--only a,b]'); process.exit(2) }

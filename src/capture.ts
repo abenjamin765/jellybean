@@ -484,7 +484,7 @@ function walk(o: { components: Record<string, string> | null }) {
   return { tokens, fonts: [...fonts.entries()].map(([stack, w]) => ({ family: stack.split(',')[0].replace(/["']/g, '').trim(), stack, weights: [...w].sort() })), components }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && import.meta.url === pathToFileURL((await import('node:fs')).realpathSync(process.argv[1])).href) { // realpath: an npm bin is a symlink
   const args = process.argv.slice(2)
   const src = args[0]
   if (!src) { console.error('usage: pnpm capture <url | saved-page.html> [--out dir] [--component name=css ...] [--state storage.json] [--no-states]'); process.exit(2) }

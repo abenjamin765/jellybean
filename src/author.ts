@@ -34,11 +34,9 @@ export const stagger = (gap: number, cues: Cue[]): Cue => ({ par: cues, stagger:
 export const wait = (ms: number): Cue => ({ wait: ms })
 /** A sound at this point of the script (takes no time). */
 export const sound = (s: Sound | Sound[]): Cue => ({ action: 'sound', sound: s })
-/** The same cue, sounding at its moments of impact: a click's press, each typed key, each revealed word, else its start. */
-export const withSound = (cue: Cue, s: Sound | Sound[]): Cue => {
-  if (!('action' in cue)) throw new Error('withSound needs a single action cue (wrap a sequence with sound() instead)')
-  return { ...cue, sound: s }
-}
+/** The same cue, sounding at its moments of impact: a click's press, each typed key, each revealed word, else its start.
+ *  A sequence or parallel sounds once, at its start. */
+export const withSound = (cue: Cue, s: Sound | Sound[]): Cue => ('action' in cue ? { ...cue, sound: s } : { par: [sound(s), cue] })
 /** A rhythm: one step per character of `pattern` ('x' sounds, anything else rests), `step` ms apart. Takes pattern.length × step. */
 export const beat = (step: number, pattern: string, s: Sound | Sound[]): Cue =>
   ({ par: [...pattern].map((ch, i) => (ch === 'x' ? { seq: [wait(i * step), sound(s)] } : wait(0))).concat(wait(pattern.length * step)) })

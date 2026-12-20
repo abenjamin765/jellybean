@@ -261,11 +261,11 @@ const picture = parallel(
 
   // 00:33–00:38 the signature: the frame steps back; the dot finds its place as the full stop
   at(33000, parallel(hide('shot', { duration: 700 }), set('shot', 'scale', 0.96, { duration: 700, ease: 'in' }))),
-  at(33200, reveal('end.mark.name', { from: 'fade', duration: 800 })),
+  at(33600, reveal('end.mark.name', { from: 'fade', duration: 800 })),
   hopAt(34200, on(at0('end.mark.period')), 760, 260, [p('bell', 0, 1), p('bell', 7, 0.45, { delay: 4 }), p('pad', -12, 1.2, { ms: 3800 })]),
-  at(34800, reveal('end.tag', { by: 'word', from: 'fade', stagger: 90, duration: 700 })),
-  at(35700, reveal('end.npm', { from: 'fade', duration: 600 })),
-  at(36000, reveal('end.url', { from: 'fade', duration: 600 })),
+  at(34500, reveal('end.tag', { by: 'word', from: 'fade', stagger: 90, duration: 700 })),
+  at(35100, reveal('end.npm', { from: 'fade', duration: 600 })),
+  at(35300, reveal('end.url', { from: 'fade', duration: 600 })),
 )
 
 // ---- the score: built from the cast's own sounds (landings, keys, taps) on a 120 BPM grid ------------------------

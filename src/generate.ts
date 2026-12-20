@@ -13,6 +13,12 @@ export interface PartInfo { path: string; kind: 'stack' | 'box' | 'text' | 'imag
 export interface PropInfo {
   /** screenshot (next to the spec) of what the component sat on: use it as the stage behind the prop */
   backdrop?: string
+  /** the whole screen it came from, with the UI hidden: a full-frame background (W×H of the capture viewport) */
+  pageBackdrop?: string
+  /** an after-state captured by driving the app (component named `base--state`): join the two with a morph */
+  variantOf?: { prop: string; state: string }
+  /** states that move a "current" marker (aria-current) to another item: state(id, 'current-<item>') */
+  current?: string[]
   name: string; factory: string; component: string; size: [number, number]
   parts: PartInfo[]
   text: Record<string, string>
@@ -74,10 +80,22 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   }
   const contentW = parent?.layout ? parent.box[2] - parent.layout.pad[1] - parent.layout.pad[3] : 0
   const fills = !!parent?.layout && parent.layout.dir === 'column' && Math.abs(n.box[2] - contentW) <= 1 && !n.text && !n.image
-  const width = fills ? `'fill'` : String(n.box[2])
+  const width = fills || (n.grow && parent?.layout?.dir === 'row') ? `'fill'` : String(n.box[2])
   const common: string[] = []
   if (path) common.push(`id: ${q(id)}`)
 
+  // a "current" marker (aria-current) among same-tag siblings: one state per sibling moves the marker there
+  const cur = n.children.find((c) => c.aria?.current && c.aria.current !== 'false')
+  if (cur) {
+    const label = (c: CNode) => c.children.find((k) => k.text !== undefined)
+    for (const sib of n.children.filter((c) => c !== cur && c.tag === cur.tag && !c.aria?.current && !!label(c) === !!label(cur))) {
+      const d: Record<string, Partial<CStyle>> = { [cur.name]: { fill: sib.style.fill ?? `${bg}00` }, [sib.name]: { fill: cur.style.fill ?? `${bg}00` } }
+      const lc = label(cur), ls = label(sib)
+      if (lc && ls && lc.style.color !== ls.style.color) { d[`${cur.name}.${lc.name}`] = { color: ls.style.color }; d[`${sib.name}.${ls.name}`] = { color: lc.style.color } }
+      ;((n.states ??= {}) as Record<string, Record<string, Partial<CStyle>>>)[`current-${sib.name}`] = d
+      ;(ctx.prop.current ??= []).push(`state('\${id}${path ? '.' + path : ''}', 'current-${sib.name}')`)
+    }
+  }
   // states (measured) → overrides on this node, keyed by relative part path
   if (n.states) {
     const byState: string[] = []
@@ -88,7 +106,7 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
         const o = override(d, !!target?.text, target?.style ?? {})
         if (Object.keys(o).length) { entries.push(`${q(rel)}: ${JSON.stringify(o)}`); ctx.prop.states.push({ part: [path, rel].filter(Boolean).join('.'), state, changes: Object.keys(o) }) }
       }
-      if (entries.length) byState.push(`${state}: { ${entries.join(', ')} }`)
+      if (entries.length) byState.push(`${q(state)}: { ${entries.join(', ')} }`)
     }
     if (byState.length) { common.push(`states: { ${byState.join(', ')} }`); part.states = Object.keys(n.states) }
   }
@@ -121,7 +139,7 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const paint: string[] = []
   const borders = n.aria?.borders
   // a fill that only appears in a state (hover backgrounds) starts as the backdrop, so it can animate (hex → hex)
-  const stateFill = n.states && Object.values(n.states).some((d) => d?.['']?.fill || d?.['']?.outline)
+  const stateFill = n.states && Object.values(n.states).some((d) => d?.['']?.fill) // a focus ring is the stroke's job
   if (s.fill) paint.push(`fill: ${q(s.fill)}`) // #rrggbbaa keeps glass translucent without fading the children
   // at rest it is the backdrop: fully transparent when the state paint is itself translucent (glass hovers)
   else if (stateFill) paint.push(`fill: ${q(Object.values(n.states!).some((d) => (d?.['']?.fill?.length ?? 0) === 9) ? `${bg}00` : bg)}`)
@@ -149,7 +167,10 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   if (borders?.includes('bottom')) L.pad[2] = Math.max(0, L.pad[2] - bw)
   if (borders?.includes('top')) L.pad[0] = Math.max(0, L.pad[0] - bw)
   const boxH = n.box[3] - (borders?.includes('bottom') ? bw : 0) - (borders?.includes('top') ? bw : 0)
-  if (L.dir === 'row') L.pad[1] = Math.min(L.pad[1], L.pad[3]) // leftover space at the end is slack, not padding (width is fixed)
+  // a row that hugs its content keeps its padding; in a fixed-width row, leftover space at the end is slack, not padding
+  const kidsW = n.children.length ? Math.max(...n.children.map((c) => c.box[0] + c.box[2])) - Math.min(...n.children.map((c) => c.box[0])) : 0
+  const rowHugs = L.dir === 'row' && width !== `'fill'` && n.children.length > 0 && !n.children.some((c) => c.grow) && Math.abs(L.pad[1] + L.pad[3] + kidsW - n.box[2]) <= 1
+  if (L.dir === 'row' && !rowHugs) L.pad[1] = Math.min(L.pad[1], L.pad[3])
   const sorted = [...n.children].sort((a, b) => (L.dir === 'row' ? a.box[0] - b.box[0] : a.box[1] - b.box[1]))
   const end = (c: CNode) => (L.dir === 'row' ? c.box[0] + c.box[2] : c.box[1] + c.box[3])
   const start = (c: CNode) => (L.dir === 'row' ? c.box[0] : c.box[1])
@@ -165,15 +186,20 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
       // a big gap before content flush with the far edge is an auto margin: a flexible spacer
       if (extra > 1) kids.push(`${ind}  group({ ${L.dir === 'row' ? (lastFlush && extra > 24 ? `width: 'fill'` : `width: ${extra}`) + ', height: 1' : `width: 1, height: ${extra}`} })`)
     }
-    kids.push(...divider(c, 'top'), childLines(c).join('\n'), ...divider(c, 'bottom'))
+    const top = divider(c, 'top'), bottom = divider(c, 'bottom')
+    if (L.dir === 'row' && (top.length || bottom.length)) // in a row, a top/bottom hairline stacks with its cell, not beside it
+      kids.push(`${ind}  column({ width: ${c.grow ? `'fill'` : c.box[2]} },\n${[...top, childLines(c).join('\n'), ...bottom].join(',\n')}\n${ind}  )`)
+    else kids.push(...top, childLines(c).join('\n'), ...bottom)
   })
   // heights: given when the content would not produce it (fixed-height bars, cards with slack)
   const content = L.dir === 'column'
     ? L.pad[0] + L.pad[2] + (sorted.length ? end(sorted[sorted.length - 1]) - start(sorted[0]) : 0)
     : L.pad[0] + L.pad[2] + Math.max(0, ...n.children.map((c) => c.box[3]))
   const pad = L.pad.every((v) => v === L.pad[0]) ? String(L.pad[0]) : `[${L.pad.join(', ')}]`
-  const fixedH = Math.abs(content - boxH) > 1 || kind !== '' || n.actions.length > 0 // painted boxes keep their measured height
-  const opts = [...common, `width: ${width}`, fixedH ? `height: ${boxH}` : '', gap ? `gap: ${gap}` : '', pad !== '0' ? `pad: ${pad}` : '', L.align !== 'start' ? `align: '${L.align}'` : '', L.justify !== 'start' ? `justify: '${L.justify}'` : '', ...paint].filter(Boolean)
+  // sizes are given only where the content would not produce them: a stack that hugs its content (nav links, buttons,
+  // cards) stays auto, so longer override text grows it and hidden rows shrink it
+  const fixedH = Math.abs(content - boxH) > 1 || (n.actions.length > 0 && kind !== '') // painted controls (buttons) keep their measured height
+  const opts = [...common, rowHugs ? '' : `width: ${width}`, fixedH ? `height: ${boxH}` : '', gap ? `gap: ${gap}` : '', pad !== '0' ? `pad: ${pad}` : '', L.align !== 'start' ? `align: '${L.align}'` : '', L.justify !== 'start' ? `justify: '${L.justify}'` : '', ...paint].filter(Boolean)
   const head = `${ind}${L.dir}({ ${kind}${opts.join(', ')} }`
   if (!kids.length) return [`${head})`]
   return [`${head},`, kids.join(',\n'), `${ind})`] // one expression per child, multi-line ones included
@@ -194,7 +220,7 @@ export function generate(spec: ProductSpec, o: { product: string; moduleFile: st
   for (const c of comps) {
     const tree = mapText(c.tree, swap)
     const factory = pascal(c.name)
-    const prop: PropInfo = { name: c.name, factory, component: c.selector, size: [tree.box[2], tree.box[3]], ...(c.backdrop ? { backdrop: c.backdrop } : {}), parts: [], text: {}, images: [], states: [], actions: [] }
+    const prop: PropInfo = { name: c.name, factory, component: c.selector, size: [tree.box[2], tree.box[3]], ...(c.backdrop ? { backdrop: c.backdrop } : {}), ...(c.pageBackdrop ? { pageBackdrop: c.pageBackdrop } : {}), ...(c.name.includes('--') ? { variantOf: { prop: c.name.split('--')[0], state: c.name.split('--')[1] } } : {}), parts: [], text: {}, images: [], states: [], actions: [] }
     const ctx: Ctx = { prop, lines: [], bg: spec.tokens.roles.page ?? '#ffffff', assets: o.assets }
     const body = emit(tree, '', ctx, undefined, 0)
     body[0] = body[0].replace(/\(\{ /, '({ id, ')

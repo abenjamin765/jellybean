@@ -25,6 +25,8 @@ export interface CNode {
   text?: string
   /** Text that wraps: lines measured on the page. */
   lines?: number
+  /** flex-grow > 0 in a flex row: takes the row's leftover width (emitted as width 'fill') */
+  grow?: boolean
   /** Widest measured line: wrapping there reproduces the page's breaks (text-wrap: balance, max-width in ch). */
   lineWidth?: number
   box: [number, number, number, number]
@@ -37,7 +39,7 @@ export interface CNode {
   states?: Partial<Record<'hover' | 'focus' | 'pressed', Record<string, Partial<CStyle>>>>
   children: CNode[]
 }
-export interface Component { name: string; selector: string; tree: CNode; shot?: string; /** the same rectangle with the component hidden: what it sits on */ backdrop?: string }
+export interface Component { name: string; selector: string; tree: CNode; shot?: string; /** the same rectangle with the component hidden: what it sits on */ backdrop?: string; /** the whole screen with its UI hidden (gradients, page colour) */ pageBackdrop?: string }
 export interface FontUse { family: string; stack: string; weights: number[]; substitute: string; exact: boolean }
 export interface Tokens {
   roles: Record<'page' | 'surface' | 'ink' | 'muted' | 'line' | 'primary' | 'primaryInk', string | undefined>
@@ -47,7 +49,7 @@ export interface Tokens {
   shadows: { value: string; count: number }[]
   spacing: { value: number; count: number }[]
 }
-export interface ProductSpec { source: string; captured: string; title: string; viewport: [number, number]; tokens: Tokens; fonts: FontUse[]; components: Component[]; shot?: string }
+export interface ProductSpec { source: string; captured: string; title: string; viewport: [number, number]; tokens: Tokens; fonts: FontUse[]; components: Component[]; shot?: string; /** the viewport with the UI hidden */ backdrop?: string }
 
 /** Bundled fonts the engine can render; everything else maps to the nearest one (noted as not exact). */
 const BUNDLED = ['Inter']
@@ -75,7 +77,7 @@ export function robotsAllows(robots: string, path: string): boolean {
 
 async function open(source: string, viewport: [number, number], storageState?: string, css?: string) {
   const browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: viewport[0], height: viewport[1] }, deviceScaleFactor: 1, storageState, bypassCSP: !!css }) // injected CSS must get past the app's own CSP
+  const page = await browser.newPage({ viewport: { width: viewport[0], height: viewport[1] }, deviceScaleFactor: 1, storageState, bypassCSP: true }) // read-only capture: our injected CSS (fonts, no transitions) must get past the app's CSP
   await page.addInitScript('window.__name = (f) => f') // tsx keepNames helper, referenced inside evaluate()
   const file = !/^https?:/.test(source)
   if (file) {
@@ -136,6 +138,12 @@ export async function capture(source: string, o: { components?: Record<string, s
         await el.screenshot({ path: `${o.outDir}/${c.backdrop}`, animations: 'disabled' }).catch(() => { c.backdrop = undefined })
         await el.evaluate((e: HTMLElement, v: string) => { e.style.opacity = v }, before)
       }
+      // the page backdrop: everything smaller than most of the viewport made transparent, so only page-sized layers
+      // (wrappers, their fixed ::before gradients, the body) remain
+      await page.evaluate(() => { const a = innerWidth * innerHeight; for (const e of Array.from(document.body.querySelectorAll('*'))) { const r = e.getBoundingClientRect(); if (r.width * r.height < 0.6 * a) (e as HTMLElement).style.setProperty('opacity', '0', 'important') } })
+      spec.backdrop = 'backdrop.png'
+      await page.screenshot({ path: `${o.outDir}/backdrop.png`, animations: 'disabled' })
+      for (const c of spec.components) c.pageBackdrop = 'backdrop.png'
       writeFileSync(`${o.outDir}/spec.json`, JSON.stringify(spec, null, 1))
     }
     return spec
@@ -149,18 +157,26 @@ const strip = (n: RawNode): CNode => { const { i: _i, children, ...rest } = n; r
 async function measureStates(page: Page, trees: RawNode[]) {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('DOM.enable'); await cdp.send('CSS.enable')
+  // transitions off: forced states must be read at their end value, not the first frame of a fade
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' })
   const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: false })
   const targets: RawNode[] = []
-  const visit = (n: RawNode) => { if (n.actions.length) targets.push(n); n.children.forEach(visit) }
+  // controls, and list rows: a row's own :hover (row highlight) is not forced by hovering the link inside it
+  const visit = (n: RawNode) => { if (n.actions.length || n.tag === 'li' || /^(row|listitem|option)$/.test(n.role ?? '')) targets.push(n); n.children.forEach(visit) }
   trees.forEach(visit)
-  for (const n of targets.slice(0, 80)) {
+  for (const n of targets.slice(0, 160)) {
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-jb-i~="${n.i}"]` })
     if (!nodeId) continue
     const before = await page.evaluate(snapshot, n.i)
     for (const [state, pseudo] of [['hover', ['hover']], ['focus', ['focus', 'focus-visible', 'focus-within']], ['pressed', ['hover', 'active']]] as const) {
       await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [...pseudo] })
+      // a row's pressed look often keys off its main control being :active (li:has(> a:active))
+      const inner = state === 'pressed' && !n.actions.length ? n.children.find((c) => c.actions.length) : undefined
+      const innerId = inner ? (await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-jb-i~="${(inner as RawNode).i}"]` })).nodeId : 0
+      if (innerId) await cdp.send('CSS.forcePseudoState', { nodeId: innerId, forcedPseudoClasses: ['hover', 'active'] })
       const after = await page.evaluate(snapshot, n.i)
       await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
+      if (innerId) await cdp.send('CSS.forcePseudoState', { nodeId: innerId, forcedPseudoClasses: [] })
       const diff: Record<string, Partial<CStyle>> = {}
       for (const [path, s] of Object.entries(after)) {
         const b = before[path] ?? {}, d: Record<string, unknown> = {}
@@ -297,6 +313,8 @@ function walk(o: { components: Record<string, string> | null }) {
   const inlineOnly = (el: Element): boolean => Array.from(el.children).every((c) => INLINE.has(getComputedStyle(c).display) && !c.matches('img,svg,input,button,textarea,select') && inlineOnly(c))
   const ownText = (el: Element) => Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim())
 
+  const c2 = (v: number) => Math.round(v * 100) / 100 // boxes keep sub-pixel precision: integer rounding piles up down a list
+  const edges = (r: DOMRect, ox: number, oy: number): [number, number, number, number] => { const x = c2(r.left - ox), y = c2(r.top - oy); return [x, y, c2(r.right - ox - x), c2(r.bottom - oy - y)] }
   const node = (el: Element, ox: number, oy: number): RawNode | null => {
     if (!visible(el)) return null
     const s = getComputedStyle(el), r = el.getBoundingClientRect()
@@ -313,7 +331,7 @@ function walk(o: { components: Record<string, string> | null }) {
     if (!style.stroke) { const ring = s.boxShadow.match(/(rgba?\([^)]*\)) 0px 0px 0px ([\d.]+)px inset/); if (ring) { style.stroke = flatText(rgb(ring[1]), el); style.strokeWidth = +ring[2] } }
     // a border on one side only (list dividers) is recorded as the bottom/top divider, not a full ring
     const sides = ['Top', 'Right', 'Bottom', 'Left'].filter((k) => parseFloat(s.getPropertyValue(`border-${k.toLowerCase()}-width`)) && s.getPropertyValue(`border-${k.toLowerCase()}-style`) !== 'none')
-    const n: RawNode = { i, name: nameOf(el), tag: el.tagName.toLowerCase(), box: [Math.round(r.left - ox), Math.round(r.top - oy), Math.round(r.width), Math.round(r.height)], style, actions: actionsOf(el), children: [] }
+    const n: RawNode = { i, name: nameOf(el), tag: el.tagName.toLowerCase(), box: edges(r, ox, oy), style, actions: actionsOf(el), children: [] }
     if (sides.length && sides.length < 4) n.aria = { ...(n.aria ?? {}), borders: sides.join(',').toLowerCase() }
     // a hairline drawn by ::before/::after at the top or bottom edge (Lucent's list dividers) is a one-sided border too
     else if (!sides.length) for (const pe of ['::before', '::after']) {
@@ -323,6 +341,8 @@ function walk(o: { components: Record<string, string> | null }) {
       style.stroke = flatText(c, el); style.strokeWidth = h
       break
     }
+    const pd = el.parentElement ? getComputedStyle(el.parentElement) : null
+    if (pd && /flex/.test(pd.display) && !pd.flexDirection.startsWith('column') && parseFloat(s.flexGrow) > 0) n.grow = true
     const role = el.getAttribute('role'); if (role) n.role = role
     for (const a of ['aria-selected', 'aria-expanded', 'aria-checked', 'aria-pressed', 'aria-current', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v !== null) (n.aria ??= {})[a.replace('aria-', '')] = v }
     if (el.tagName === 'IMG' || role === 'img' || el.tagName === 'svg' || el.tagName === 'SVG') {
@@ -330,7 +350,7 @@ function walk(o: { components: Record<string, string> | null }) {
       if (n.image.kind === 'svg') { const fillC = el.querySelector('path')?.getAttribute('fill'); n.style.color = flatText(rgb(getComputedStyle(el).color), el); if (fillC && fillC !== 'currentColor' && fillC !== 'none') n.style.color = fillC }
       return n
     }
-    const textish = (ownText(el) && inlineOnly(el)) || ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && ((el as HTMLInputElement).value || el.getAttribute('placeholder')))
+    const textish = (ownText(el) && inlineOnly(el)) || ((el.tagName === 'INPUT' && !/^(radio|checkbox|range|color|file|hidden|submit|button|reset|image)$/i.test((el as HTMLInputElement).type) || el.tagName === 'TEXTAREA') && ((el as HTMLInputElement).value || el.getAttribute('placeholder'))) // a radio's value is not shown
     if (textish) {
       const val = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? (el as HTMLInputElement).value || el.getAttribute('placeholder') || '' : (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()
       const lh = s.lineHeight === 'normal' ? parseFloat(s.fontSize) * 1.2 : parseFloat(s.lineHeight)
@@ -364,7 +384,7 @@ function walk(o: { components: Record<string, string> | null }) {
       if (c.nodeType === 1) { const k = node(c as Element, ox, oy); if (k) kids.push(k) }
       else if (c.nodeType === 3 && c.textContent!.trim()) {
         const range = document.createRange(); range.selectNodeContents(c); const q = range.getBoundingClientRect()
-        kids.push({ i: -1, name: 'label', tag: 'text', text: c.textContent!.replace(/\s+/g, ' ').trim(), box: [Math.round(q.left - ox), Math.round(q.top - oy), Math.round(q.width), Math.round(q.height)], style: { color: flatText(rgb(s.color), el), font: { size: parseFloat(s.fontSize), weight: +s.fontWeight, family: s.fontFamily, lineHeight: s.lineHeight === 'normal' ? q.height : parseFloat(s.lineHeight) } }, actions: [], children: [] })
+        kids.push({ i: -1, name: 'label', tag: 'text', text: c.textContent!.replace(/\s+/g, ' ').trim(), box: edges(q, ox, oy), style: { color: flatText(rgb(s.color), el), font: { size: parseFloat(s.fontSize), weight: +s.fontWeight, family: s.fontFamily, lineHeight: s.lineHeight === 'normal' ? q.height : parseFloat(s.lineHeight) } }, actions: [], children: [] })
       }
     }
     // collapse unpainted wrappers that add nothing: one child, same box, no actions of their own
@@ -390,7 +410,7 @@ function walk(o: { components: Record<string, string> | null }) {
         const gap = gaps.length ? gaps.sort((p, q) => p - q)[Math.floor(gaps.length / 2)] : 0
         const minX = Math.min(...kids.map((k) => k.box[0])), minY = Math.min(...kids.map((k) => k.box[1]))
         const maxX = Math.max(...kids.map((k) => k.box[0] + k.box[2])), maxY = Math.max(...kids.map((k) => k.box[1] + k.box[3]))
-        const pad: Pad4 = [minY - bx[1], bx[0] + bx[2] - maxX, bx[1] + bx[3] - maxY, minX - bx[0]].map((v) => Math.max(0, Math.round(v))) as Pad4
+        const pad: Pad4 = [minY - bx[1], bx[0] + bx[2] - maxX, bx[1] + bx[3] - maxY, minX - bx[0]].map((v) => Math.max(0, Math.round(v * 100) / 100)) as Pad4
         // cross-axis alignment: the most common of start / center / end across children
         const votes = { start: 0, center: 0, end: 0 }
         for (const k of kids) {
@@ -400,7 +420,7 @@ function walk(o: { components: Record<string, string> | null }) {
         }
         const align = (Object.entries(votes).sort((p, q) => q[1] - p[1])[0][1] ? Object.entries(votes).sort((p, q) => q[1] - p[1])[0][0] : 'start') as 'start'
         const justify = s.justifyContent === 'center' ? 'center' : s.justifyContent === 'flex-end' || s.justifyContent === 'end' ? 'end' : 'start'
-        n.layout = { dir, gap: Math.max(0, gap), pad, align, justify }
+        n.layout = { dir, gap: Math.max(0, Math.round(gap * 100) / 100), pad, align, justify }
         // uneven gaps (margins, auto margins, space-between): the smallest is the stack gap; the generator adds spacers
         if (gaps.some((g) => Math.abs(g - gap) > 1)) n.layout.gap = Math.max(0, Math.min(...gaps))
       }

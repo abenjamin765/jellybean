@@ -39,7 +39,13 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
   - 28 named components were captured from 13 screens (both the workspace and the client portal) into `products/clio/lib` (gitignored): 90 actions and 71 measured states.
   - Fidelity: SSIM of each prop over its backdrop plate is 0.68–0.95, median about 0.84. Lucent's stack falls back to Inter. With SF Pro left as rendered (substituted by Inter), the median is about 0.78.
   - Engine additions: `#rrggbbaa` colours, `font.letterSpacing`, capture `--state`/`css`, backdrop plates, SVG assets, pseudo-element hairlines, inset rings, sr-only text, balanced wrapping.
-  - Known gaps: glass `backdrop-filter` blur, gradient border rings on panels, dashed borders, and radio "checked" dots.
+  - Known gaps: glass `backdrop-filter` blur, gradient border rings on panels, dashed borders, and custom radio controls (style picker 0.70). Portrait/mobile layouts aren't captured (desktop only).
+  - **Round 2 (after the Director's first Clio film):**
+    - Fixed the resvg panic for an off-canvas cursor (test first).
+    - Timed a second film (`docs/assessment.md`).
+    - Capture: auto sizes, sub-pixel boxes, flex-grow, row hover/pressed, current-item states, page backdrops, page-title props, after-states by driving Clio (approve, sign, pay).
+    - Library: 39 props (28 → 39, 11 new). Median fidelity on the 28 shared props 0.846 → 0.868. Overflow warnings 66 → 15.
+    - The second film re-made with no hand patches: `products/clio/films/plan-v2.ts`.
 - **Product capture (branch `product-capture`).** `pnpm capture` + `pnpm generate`: page → spec (tokens, fonts, component trees with named parts, forced hover/focus/pressed states, actions) → editable props + agent manifest.
   - Fidelity of generated props against element screenshots (fixture page set in Inter): card 0.989, list 0.985, detail 0.969, nav 0.962 (avatar placeholder). The same page in the system font: 0.82–0.90 (font substitution).
   - URLs are fetched only when robots.txt allows; saved pages load offline.

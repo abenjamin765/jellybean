@@ -169,6 +169,11 @@ pnpm generate dir/spec.json --product Name [--out dir/lib] [--fiction map.json] 
   - A child that spans its parent gets `'fill'`.
   - One-sided borders become divider rects.
   - Hover backgrounds start from the backdrop colour, so they animate. Translucent fills (glass) stay `#rrggbbaa`.
+  - Boxes keep 0.01 px precision. `flex-grow` children become `width: 'fill'`. A row that hugs its content gets no width, and stacks get no height unless the content wouldn't produce it, so text overrides grow buttons and hidden rows shrink cards.
+  - States are read with transitions off. List rows (`li`, row/listitem/option) get their own `hover`/`pressed`, and "pressed" also forces `:active` on the row's main control.
+  - A "current" marker (`aria-current`) among same-tag siblings gives one state per sibling, listed under `current` in the manifest: `state('<id>.island-bar', 'current-shoots')`.
+  - Each page also yields `backdrop.png` (the viewport with everything smaller than 60% of it made transparent). Each prop lists it as `pageBackdrop`.
+  - **After-states:** drive the app (through its API or the page), then capture again with component names `base--state`. The manifest marks them `variantOf: { prop, state }`; join the two with `morph`.
   - `::before`/`::after` hairlines and inset ring shadows become borders; `letter-spacing`, centred and balanced wrapping (`text-wrap: balance`) are reproduced; screen-reader-only text is dropped.
   - Each factory takes `{ id, text: { 'part.path': '…' }, images: { slot: 'file.png' } }`.
   - `--fiction` swaps exact strings, for example real names → fictional ones.

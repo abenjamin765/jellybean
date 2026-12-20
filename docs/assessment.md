@@ -127,6 +127,14 @@ The test: once a product library exists, how long does a *second* film take? The
   4. The "Approve this plan" click has no after-state, so the film ends on the press.
   5. Shot-list rows have no hover state.
   6. 20 overflow warnings from captured text widths. Nothing visible, but noisy.
+- **After step C (same day):** I re-made the film on the improved library with no hand patches (`plan-v2.ts`, 12.7 s):
+  - the nav's current page is a captured state,
+  - the plan page has its own header,
+  - the backdrop is the captured page gradient,
+  - rows play their captured hover,
+  - "Approve" morphs into the captured "approved" after-state.
+
+  Gaps 1–5 above are closed. Overflow warnings across the library are 66 → 15.
 - **Verdict:** with a library, a short product film is now a few minutes of work for an agent, and the code is short and readable (screens as columns of props, cues addressed by manifest paths). What still costs time is the library's coverage: after-states, page-level props, a current-state option. That's the capture tool's job, and it's next.
 
 ## In one line

@@ -1,0 +1,261 @@
+// Prop generator: a captured ProductSpec (src/capture.ts) → an editable JellyBean prop library (TypeScript using
+// the author helpers) plus a manifest an agent can query: every prop's parts, text slots, image slots, measured
+// states and semantic actions, with the cue that performs each action.
+//
+// Semantic over pixels: stacks become row/column with measured gaps and padding (spacers where gaps differ),
+// widths become 'fill' where a child spans its parent, text stays text (overridable per part), images become
+// slots (a placeholder until a bundled image is given), one-sided borders become divider rects.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
+import type { CNode, CStyle, ProductSpec } from './capture'
+
+export interface PartInfo { path: string; kind: 'stack' | 'box' | 'text' | 'image' | 'icon'; box: [number, number, number, number]; text?: string; actions?: string[]; states?: string[]; aria?: Record<string, string> }
+export interface PropInfo {
+  name: string; factory: string; component: string; size: [number, number]
+  parts: PartInfo[]
+  text: Record<string, string>
+  images: { slot: string; size: [number, number]; round: boolean; alt: string }[]
+  states: { part: string; state: string; changes: string[] }[]
+  actions: { part: string; verb: string; cue: string }[]
+}
+export interface Manifest {
+  product: string; source: string; generated: string; module: string
+  tokens: ProductSpec['tokens']['roles'] & { type: { size: number; weight: number; lineHeight?: number }[]; radii: number[] }
+  fonts: ProductSpec['fonts']
+  props: PropInfo[]
+  usage: string[]
+}
+
+const pascal = (s: string) => s.replace(/(^|[-_\s]+)(\w)/g, (_, __, c: string) => c.toUpperCase()).replace(/\W/g, '') || 'Prop'
+const q = (s: string) => JSON.stringify(s)
+const num = (v: number) => Math.round(v * 100) / 100
+/** CSS box-shadow (first layer) → engine shadow. Blur keeps CSS meaning (σ = blur / 2). */
+export function shadowOf(css: string | undefined) {
+  if (!css) return undefined
+  const m = css.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/)
+  if (!m || /inset/.test(css.split(/,(?![^(]*\))/)[0])) return undefined
+  const h = (v: string) => Math.round(+v).toString(16).padStart(2, '0')
+  return { y: +m[6], blur: +m[7], color: `#${h(m[1])}${h(m[2])}${h(m[3])}`, opacity: m[4] === undefined ? 1 : +m[4] }
+}
+const solid = (c: string | undefined) => (c && c.length === 9 ? c.slice(0, 7) : c)
+const alphaOf = (c: string | undefined) => (c && c.length === 9 ? parseInt(c.slice(7), 16) / 255 : 1)
+
+/** The engine-side state override for a captured style diff on a node (text colour → fill). */
+function override(d: Partial<CStyle>, isText: boolean, base: CStyle) {
+  const o: Record<string, unknown> = {}
+  if (isText && d.color) o.fill = solid(d.color)
+  if (!isText && d.fill) o.fill = solid(d.fill)
+  if (!isText && d.stroke) o.stroke = solid(d.stroke)
+  if (!isText && d.outline) o.stroke = solid(d.outline.split(' ')[1]) // a focus ring, drawn as the stroke
+  if (d.opacity !== undefined) o.opacity = d.opacity
+  if (isText && d.font && d.font.weight !== base.font?.weight) o.font = { weight: d.font.weight }
+  return o
+}
+
+interface Ctx { prop: PropInfo; lines: string[]; bg: string }
+
+function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth: number, bg = ctx.bg): string[] {
+  const ind = '  '.repeat(depth + 2)
+  const id = path.split('.').pop()!
+  const s = n.style
+  const part: PartInfo = { path, kind: 'box', box: n.box }
+  if (n.actions.length) part.actions = n.actions
+  if (n.aria) { const { borders: _b, ...aria } = n.aria; if (Object.keys(aria).length) part.aria = aria }
+  ctx.prop.parts.push(part)
+  for (const verb of n.actions) {
+    const target = `\${id}${path ? '.' + path : ''}`
+    const cue = verb === 'type' ? `type('${target}', '…')` : verb === 'open' || verb === 'toggle' || verb === 'select' ? `cursor.click('${target}')` : `cursor.click('${target}')`
+    ctx.prop.actions.push({ part: path, verb, cue })
+  }
+  const contentW = parent?.layout ? parent.box[2] - parent.layout.pad[1] - parent.layout.pad[3] : 0
+  const fills = !!parent?.layout && parent.layout.dir === 'column' && Math.abs(n.box[2] - contentW) <= 1 && !n.text && !n.image
+  const width = fills ? `'fill'` : String(n.box[2])
+  const common: string[] = []
+  if (path) common.push(`id: ${q(id)}`)
+
+  // states (measured) → overrides on this node, keyed by relative part path
+  if (n.states) {
+    const byState: string[] = []
+    for (const [state, diffs] of Object.entries(n.states)) {
+      const entries: string[] = []
+      for (const [rel, d] of Object.entries(diffs!)) {
+        const target = rel ? findPath(n, rel) : n
+        const o = override(d, !!target?.text, target?.style ?? {})
+        if (Object.keys(o).length) { entries.push(`${q(rel)}: ${JSON.stringify(o)}`); ctx.prop.states.push({ part: [path, rel].filter(Boolean).join('.'), state, changes: Object.keys(o) }) }
+      }
+      if (entries.length) byState.push(`${state}: { ${entries.join(', ')} }`)
+    }
+    if (byState.length) { common.push(`states: { ${byState.join(', ')} }`); part.states = Object.keys(n.states) }
+  }
+
+  if (n.image) {
+    const round = (s.radius ?? 0) >= Math.min(n.box[2], n.box[3]) / 2 - 1
+    if (n.image.kind === 'svg') {
+      part.kind = 'icon'
+      // icons are not copied: a soft placeholder of the icon's size and colour
+      return [`${ind}rect({ ${[...common, `width: ${n.box[2]}`, `height: ${n.box[3]}`, `radius: ${num(Math.min(n.box[2], n.box[3]) / 4)}`, `fill: ${q(solid(s.color) ?? '#999999')}`, 'opacity: 0.35'].join(', ')} })`]
+    }
+    part.kind = 'image'
+    ctx.prop.images.push({ slot: path, size: [n.box[2], n.box[3]], round, alt: n.image.alt })
+    const r = round ? n.box[2] / 2 : s.radius ?? 0
+    return [`${ind}img(${q(path)}, { ${[...common, `width: ${n.box[2]}`, `height: ${n.box[3]}`, r ? `radius: ${num(r)}` : '', `fill: ${q(solid(s.fill) ?? '#d9d6cf')}`].filter(Boolean).join(', ')} })`]
+  }
+  if (n.text !== undefined && !n.children.length) {
+    part.kind = 'text'; part.text = n.text
+    ctx.prop.text[path] = n.text
+    const f = s.font!
+    const font = [`size: ${num(f.size)}`, `weight: ${f.weight}`, f.lineHeight ? `lineHeight: ${num(f.lineHeight / f.size)}` : '', f.style ? `style: 'italic'` : ''].filter(Boolean).join(', ')
+    const wrap = (n.lines ?? 1) > 1 ? [`maxWidth: ${n.box[2] + 1}`] : []
+    const op = alphaOf(s.color) < 1 ? [`opacity: ${num(alphaOf(s.color))}`] : []
+    return [`${ind}text({ ${[...common, `text: t(${q(path)}, ${q(n.text)})`, `font: { ${font} }`, `fill: ${q(solid(s.color) ?? '#000000')}`, ...wrap, ...op].join(', ')} })`]
+  }
+
+  // a container: stack (row/column) or free placement
+  part.kind = n.children.length ? 'stack' : 'box'
+  const paint: string[] = []
+  const borders = n.aria?.borders
+  // a fill that only appears in a state (hover backgrounds) starts as the backdrop, so it can animate (hex → hex)
+  const stateFill = n.states && Object.values(n.states).some((d) => d?.['']?.fill || d?.['']?.outline)
+  if (s.fill) paint.push(`fill: ${q(solid(s.fill)!)}`)
+  else if (stateFill) paint.push(`fill: ${q(bg)}`)
+  if (!s.stroke && n.states && Object.values(n.states).some((d) => d?.['']?.outline || d?.['']?.stroke)) paint.push(`stroke: ${q(bg)}`, 'strokeWidth: 2')
+  if (s.fill && alphaOf(s.fill) < 1) paint.push(`opacity: ${num(alphaOf(s.fill))}`)
+  if (s.stroke && !borders) paint.push(`stroke: ${q(solid(s.stroke)!)}`, `strokeWidth: ${s.strokeWidth ?? 1}`)
+  if (s.radius) paint.push(`radius: ${num(s.radius)}`)
+  const sh = shadowOf(s.shadow); if (sh) paint.push(`shadow: ${JSON.stringify(sh)}`)
+  if (s.opacity !== undefined) paint.push(`opacity: ${s.opacity}`)
+  const kind = paint.length || n.states ? `kind: 'rect', ` : ''
+  const L = n.layout
+  const kids: string[] = []
+  const childLines = (c: CNode) => emit(c, path ? `${path}.${c.name}` : c.name, ctx, n, depth + 1, solid(s.fill) ?? bg)
+  const divider = (c: CNode, side: string) => c.aria?.borders?.includes(side) && c.style.stroke ? [`${ind}  rect({ width: ${L?.dir === 'column' ? `'fill'` : c.box[2]}, height: ${c.style.strokeWidth ?? 1}, fill: ${q(solid(c.style.stroke)!)} })`] : []
+  if (!L || L.dir === 'free') {
+    for (const c of n.children) {
+      const lines = childLines(c)
+      lines[0] = lines[0].replace(/\(\{ /, `({ x: ${c.box[0] - n.box[0]}, y: ${c.box[1] - n.box[1]}, `)
+      kids.push(...lines)
+    }
+    const height = n.box[3]
+    return [`${ind}group({ ${[...common, `width: ${width}`, `height: ${height}`, ...paint].join(', ')}${kind ? '' : ''} },`, ...kids.map((k, i) => k + (i < kids.length - 1 ? ',' : '')), `${ind})`]
+  }
+  // a one-sided border is emitted as a divider beside this node, so it takes no space inside it
+  const bw = borders ? n.style.strokeWidth ?? 1 : 0
+  if (borders?.includes('bottom')) L.pad[2] = Math.max(0, L.pad[2] - bw)
+  if (borders?.includes('top')) L.pad[0] = Math.max(0, L.pad[0] - bw)
+  const boxH = n.box[3] - (borders?.includes('bottom') ? bw : 0) - (borders?.includes('top') ? bw : 0)
+  if (L.dir === 'row') L.pad[1] = Math.min(L.pad[1], L.pad[3]) // leftover space at the end is slack, not padding (width is fixed)
+  const sorted = [...n.children].sort((a, b) => (L.dir === 'row' ? a.box[0] - b.box[0] : a.box[1] - b.box[1]))
+  const end = (c: CNode) => (L.dir === 'row' ? c.box[0] + c.box[2] : c.box[1] + c.box[3])
+  const start = (c: CNode) => (L.dir === 'row' ? c.box[0] : c.box[1])
+  const contentEnd = L.dir === 'row' ? n.box[0] + n.box[2] - L.pad[1] : n.box[1] + n.box[3] - L.pad[2]
+  // uneven gaps: no stack gap, every gap is an exact spacer (CSS margins have no single-gap equivalent)
+  const gaps = sorted.slice(1).map((c, j) => start(c) - end(sorted[j]))
+  const uneven = gaps.some((g) => Math.abs(g - L.gap) > 1)
+  const gap = uneven ? 0 : L.gap
+  sorted.forEach((c, j) => {
+    if (j > 0) {
+      const extra = uneven ? start(c) - end(sorted[j - 1]) : 0
+      const lastFlush = Math.abs(end(sorted[sorted.length - 1]) - contentEnd) <= 1 && L.pad[L.dir === 'row' ? 1 : 2] <= L.pad[L.dir === 'row' ? 3 : 0] + 1
+      // a big gap before content flush with the far edge is an auto margin: a flexible spacer
+      if (extra > 1) kids.push(`${ind}  group({ ${L.dir === 'row' ? (lastFlush && extra > 24 ? `width: 'fill'` : `width: ${extra}`) + ', height: 1' : `width: 1, height: ${extra}`} })`)
+    }
+    kids.push(...divider(c, 'top'), ...childLines(c), ...divider(c, 'bottom'))
+  })
+  // heights: given when the content would not produce it (fixed-height bars, cards with slack)
+  const content = L.dir === 'column'
+    ? L.pad[0] + L.pad[2] + (sorted.length ? end(sorted[sorted.length - 1]) - start(sorted[0]) : 0)
+    : L.pad[0] + L.pad[2] + Math.max(0, ...n.children.map((c) => c.box[3]))
+  const pad = L.pad.every((v) => v === L.pad[0]) ? String(L.pad[0]) : `[${L.pad.join(', ')}]`
+  const fixedH = Math.abs(content - boxH) > 1 || kind !== '' || n.actions.length > 0 // painted boxes keep their measured height
+  const opts = [...common, `width: ${width}`, fixedH ? `height: ${boxH}` : '', gap ? `gap: ${gap}` : '', pad !== '0' ? `pad: ${pad}` : '', L.align !== 'start' ? `align: '${L.align}'` : '', L.justify !== 'start' ? `justify: '${L.justify}'` : '', ...paint].filter(Boolean)
+  const head = `${ind}${L.dir}({ ${kind}${opts.join(', ')} }`
+  if (!kids.length) return [`${head})`]
+  return [`${head},`, ...kids.map((k, i) => {
+    // join multi-line children: add commas only after a complete child expression
+    const next = kids[i + 1]
+    return next !== undefined && /^\s*(rect|text|row|column|group|img)\(/.test(next.trimStart()) && next.startsWith(ind + '  ') && !next.startsWith(ind + '   ') ? k + ',' : k
+  }), `${ind})`]
+}
+
+function findPath(n: CNode, rel: string): CNode | undefined {
+  let cur: CNode | undefined = n
+  for (const seg of rel.split('.')) cur = cur?.children.find((c) => c.name === seg)
+  return cur
+}
+
+/** Generate the library. `fiction` swaps text (exact strings, e.g. real names → fictional ones) before emitting. */
+export function generate(spec: ProductSpec, o: { product: string; moduleFile: string; fiction?: Record<string, string>; only?: string[] }): { code: string; manifest: Manifest } {
+  const swap = (s: string) => { let out = s; for (const [k, v] of Object.entries(o.fiction ?? {})) out = out.split(k).join(v); return out }
+  const props: PropInfo[] = []
+  const blocks: string[] = []
+  const comps = spec.components.filter((c) => !o.only || o.only.includes(c.name))
+  for (const c of comps) {
+    const tree = mapText(c.tree, swap)
+    const factory = pascal(c.name)
+    const prop: PropInfo = { name: c.name, factory, component: c.selector, size: [tree.box[2], tree.box[3]], parts: [], text: {}, images: [], states: [], actions: [] }
+    const ctx: Ctx = { prop, lines: [], bg: spec.tokens.roles.page ?? '#ffffff' }
+    const body = emit(tree, '', ctx, undefined, 0)
+    body[0] = body[0].replace(/\(\{ /, '({ id, ')
+    const textKeys = Object.keys(prop.text)
+    const imgKeys = prop.images.map((i) => i.slot)
+    blocks.push([
+      `/** ${c.name} (captured from ${c.selector}), ${prop.size[0]}×${prop.size[1]}. Parts: ${prop.parts.filter((p) => p.path).length}; actions: ${prop.actions.map((a) => `${a.verb} ${a.part || '(self)'}`).join(', ') || 'none'}. */`,
+      `export function ${factory}(o: { id?: string; text?: Partial<Record<${textKeys.map(q).join(' | ') || 'string'}, string>>; images?: Partial<Record<${imgKeys.map(q).join(' | ') || 'string'}, string>> } & Omit<Partial<Node>, 'type' | 'children' | 'text'> = {}): Node {`,
+      `  const { id = ${q(c.name)}, text: tx, images, ...rest } = o`,
+      `  const t = (k: string, d: string) => (tx as Record<string, string> | undefined)?.[k] ?? d`,
+      `  const img = (k: string, b: { id?: string; width: number; height: number; radius?: number; fill: string }) => (images as Record<string, string> | undefined)?.[k] ? image({ ...b, src: (images as Record<string, string>)[k] }) : rect(b)`,
+      `  return { ...(`,
+      ...body,
+      `  ), ...rest }`,
+      `}`,
+    ].join('\n'))
+    props.push(prop)
+  }
+  const importFrom = relative(dirname(resolve(o.moduleFile)), resolve('src')).split('\\').join('/')
+  const code = [
+    `// ${o.product} prop library, generated by src/generate.ts from ${spec.source} (${spec.captured.slice(0, 10)}).`,
+    `// Edit freely: these are ordinary JellyBean props. Regenerating overwrites this file.`,
+    `import { column, group, image, rect, row, text } from '${importFrom.startsWith('.') ? importFrom : './' + importFrom}/author'`,
+    `import type { Node } from '${importFrom.startsWith('.') ? importFrom : './' + importFrom}/model'`,
+    `void group; void column; void row`,
+    '',
+    `export const TOKENS = ${JSON.stringify(spec.tokens.roles)} as const`,
+    '',
+    ...blocks.map((b) => b + '\n'),
+  ].join('\n')
+  const manifest: Manifest = {
+    product: o.product, source: spec.source, generated: new Date().toISOString(), module: o.moduleFile,
+    tokens: { ...spec.tokens.roles, type: spec.tokens.type.map(({ size, weight, lineHeight }) => ({ size, weight, lineHeight })), radii: spec.tokens.radii.map((r) => r.value) },
+    fonts: spec.fonts,
+    props,
+    usage: [
+      `import { ${props.map((p) => p.factory).join(', ')} } from '${o.moduleFile}'`,
+      `Place a prop: Factory({ id: 'x', text: { 'path.to.part': 'New text' }, images: { slot: 'assets/a.png' } }); its parts are addressed as x.path.to.part.`,
+      `Actions: each entry's cue (with \${id} replaced by the prop's id) performs it. States: state('x.part', name) (hover, focus, pressed, selected).`,
+    ],
+  }
+  return { code, manifest }
+}
+
+const mapText = (n: CNode, f: (s: string) => string): CNode => ({ ...n, text: n.text === undefined ? undefined : f(n.text), children: n.children.map((c) => mapText(c, f)) })
+
+/** Write props.ts and manifest.json for a captured spec. */
+export function writeLibrary(spec: ProductSpec, dir: string, o: { product: string; fiction?: Record<string, string>; only?: string[] }) {
+  mkdirSync(dir, { recursive: true })
+  const moduleFile = `${dir}/props.ts`
+  const { code, manifest } = generate(spec, { ...o, moduleFile })
+  writeFileSync(moduleFile, code)
+  writeFileSync(`${dir}/manifest.json`, JSON.stringify(manifest, null, 1))
+  return { moduleFile, manifest }
+}
+
+if (process.argv[1] && import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {
+  const { readFileSync } = await import('node:fs')
+  const args = process.argv.slice(2), flag = (k: string) => { const i = args.indexOf(`--${k}`); return i < 0 ? undefined : args[i + 1] }
+  if (!args[0]) { console.error('usage: pnpm generate <spec.json> --product Name [--out dir] [--fiction map.json] [--only a,b]'); process.exit(2) }
+  const spec = JSON.parse(readFileSync(args[0], 'utf8')) as ProductSpec
+  const fiction = flag('fiction') ? JSON.parse(readFileSync(flag('fiction')!, 'utf8')) : undefined
+  const out = flag('out') ?? `${dirname(args[0])}/lib`
+  const { moduleFile, manifest } = writeLibrary(spec, out, { product: flag('product') ?? spec.title, fiction, only: flag('only')?.split(',') })
+  console.log(JSON.stringify({ module: moduleFile, manifest: `${out}/manifest.json`, props: manifest.props.map((p) => ({ factory: p.factory, size: p.size, actions: p.actions.length, states: p.states.length, images: p.images.length })) }, null, 1))
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Fieldnote — roles</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f1ec; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: rgba(0,0,0,.9); }
+  .global-nav { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 32px; background: #fff; border-bottom: 1px solid #e3e1dc; }
+  .global-nav__brand { font-size: 20px; font-weight: 700; color: #1d5bd8; }
+  .global-nav__search { flex: 1; max-width: 280px; height: 34px; border: 1px solid #c9c7c2; border-radius: 4px; padding: 0 10px; font: inherit; font-size: 14px; background: #eef3f8; }
+  .global-nav__search:focus { outline: 2px solid #1d5bd8; border-color: #1d5bd8; background: #fff; }
+  .global-nav__item { font-size: 12px; color: #666; text-decoration: none; padding: 4px 6px; border-radius: 4px; }
+  .global-nav__item:hover { color: #1a1a1a; background: #ecebe8; }
+  .global-nav__item[aria-current="page"] { color: #1a1a1a; font-weight: 600; }
+  .global-nav__me { width: 28px; height: 28px; border-radius: 50%; }
+  main { display: flex; gap: 24px; padding: 24px 32px; align-items: flex-start; }
+  .results-list { list-style: none; margin: 0; padding: 0; width: 420px; background: #fff; border: 1px solid #e3e1dc; border-radius: 8px; }
+  .role-card { display: flex; gap: 12px; padding: 16px; border-bottom: 1px solid #ecebe8; }
+  .role-card:hover { background: #f7f6f3; }
+  .role-card--selected { background: #edf3f8; }
+  .role-card__logo { width: 48px; height: 48px; border-radius: 6px; background: #2f7d6b; flex: none; }
+  .role-card__info { display: flex; flex-direction: column; gap: 4px; }
+  .role-card__title { margin: 0; font-size: 16px; font-weight: 600; color: #1d5bd8; }
+  .role-card__company, .role-card__location { font-size: 14px; color: rgba(0,0,0,.6); }
+  .role-card__badge { font-size: 12px; color: #057642; }
+  .role-detail { flex: 1; background: #fff; border: 1px solid #e3e1dc; border-radius: 8px; padding: 24px; }
+  .role-detail__title { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
+  .role-detail__meta { font-size: 14px; color: rgba(0,0,0,.6); margin-bottom: 16px; }
+  .role-detail__actions { display: flex; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 20px; border-radius: 20px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .btn--primary { background: #1d5bd8; color: #fff; border: 0; }
+  .btn--primary:hover { background: #1647ab; }
+  .btn--primary:active { background: #0f3480; }
+  .btn--primary:focus-visible { outline: 3px solid #93b4f0; }
+  .btn--secondary { background: #fff; color: #1d5bd8; border: 1px solid #1d5bd8; }
+  .btn--secondary:hover { background: #eef3fc; border-width: 2px; }
+  .btn__icon { width: 16px; height: 16px; }
+  .role-detail__more { margin-left: auto; background: none; border: 0; color: #666; font-size: 20px; width: 40px; border-radius: 20px; cursor: pointer; }
+  .role-detail__more:hover { background: #ecebe8; }
+  .role-detail__about { margin-top: 20px; font-size: 14px; line-height: 20px; color: rgba(0,0,0,.9); max-width: 520px; }
+  .toast { position: fixed; right: 24px; bottom: 24px; display: flex; gap: 10px; align-items: center; padding: 12px 16px; background: #1a1a1a; color: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.25); font-size: 14px; }
+</style></head>
+<body>
+<nav class="global-nav" aria-label="Primary">
+  <span class="global-nav__brand">fieldnote</span>
+  <input class="global-nav__search" placeholder="Search" aria-label="Search">
+  <a class="global-nav__item" href="#" aria-current="page">Roles</a>
+  <a class="global-nav__item" href="#">Messages</a>
+  <a class="global-nav__item" href="#">Alerts</a>
+  <img class="global-nav__me" src="avatar.png" alt="Your profile">
+</nav>
+<main>
+  <ul class="results-list">
+    <li class="role-card role-card--selected" aria-selected="true">
+      <div class="role-card__logo" role="img" aria-label="Harbor logo"></div>
+      <div class="role-card__info"><h3 class="role-card__title">Product Designer</h3><span class="role-card__company">Harbor Works</span><span class="role-card__location">Remote · Full-time</span><span class="role-card__badge">Actively hiring</span></div>
+    </li>
+    <li class="role-card">
+      <div class="role-card__logo" role="img" aria-label="Pinecone logo"></div>
+      <div class="role-card__info"><h3 class="role-card__title">Senior UX Researcher</h3><span class="role-card__company">Pinecone Labs</span><span class="role-card__location">Portland, OR · Hybrid</span><span class="role-card__badge">Actively hiring</span></div>
+    </li>
+    <li class="role-card">
+      <div class="role-card__logo" role="img" aria-label="Quarry logo"></div>
+      <div class="role-card__info"><h3 class="role-card__title">Design Systems Lead</h3><span class="role-card__company">Quarry</span><span class="role-card__location">New York, NY · On-site</span><span class="role-card__badge">Actively hiring</span></div>
+    </li>
+  </ul>
+  <section class="role-detail">
+    <h1 class="role-detail__title">Product Designer</h1>
+    <div class="role-detail__meta">Harbor Works · Remote · 2 days ago · 48 applicants</div>
+    <div class="role-detail__actions">
+      <button class="btn btn--primary" data-test-id="quick-apply"><svg class="btn__icon" viewBox="0 0 16 16"><path fill="currentColor" d="M2 8l4 4 8-8-1.4-1.4L6 9.2 3.4 6.6z"/></svg>Quick Apply</button>
+      <button class="btn btn--secondary">Save</button>
+      <button class="role-detail__more" aria-label="More options" aria-expanded="false" aria-haspopup="menu">…</button>
+    </div>
+    <p class="role-detail__about">Harbor Works is hiring a product designer to shape how field teams plan their week. You will work across research, interaction design and the design system, and ship every two weeks with a small team.</p>
+  </section>
+</main>
+<div class="toast" role="status"><span>Application sent to Harbor Works</span></div>
+</body></html>

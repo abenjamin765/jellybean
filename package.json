@@ -11,7 +11,9 @@
     "export": "tsx src/cli.ts",
     "dev": "node scripts/dev.mjs /player.html",
     "schema": "ts-json-schema-generator --path src/model.ts --type Source --tsconfig tsconfig.json --no-type-check -o schema/source.schema.json && ts-json-schema-generator --path src/model.ts --type Compiled --tsconfig tsconfig.json --no-type-check -o schema/compiled.schema.json",
-    "rehearse": "node scripts/dev.mjs '/inspector.html?src=/out/follow/production.json'"
+    "rehearse": "node scripts/dev.mjs '/inspector.html?src=/out/follow/production.json'",
+    "capture": "tsx src/capture.ts",
+    "generate": "tsx src/generate.ts"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

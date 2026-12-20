@@ -33,6 +33,10 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 
 ## Completed
 
+- **Product capture (branch `product-capture`).** `pnpm capture` + `pnpm generate`: page → spec (tokens, fonts, component trees with named parts, forced hover/focus/pressed states, actions) → editable props + agent manifest.
+  - Fidelity of generated props against element screenshots (fixture page set in Inter): card 0.989, list 0.985, detail 0.969, nav 0.962 (avatar placeholder). The same page in the system font: 0.82–0.90 (font substitution).
+  - URLs are fetched only when robots.txt allows; saved pages load offline.
+
 **Phase 0**
 - Read the brief; studied Stageshow at source level (kit `act.ts`, `clock.ts`, `measure.ts`, `Camera.tsx`) plus Remotion, Motion Canvas, Theatre.js, GSAP, Lottie, Rive, R3F → `docs/adr/0001-architecture.md`.
 - Rendering spike (resvg vs Chromium SVG vs Canvas2D vs DOM) with recorded evidence → ADR table, `experiments/out/`.

@@ -140,6 +140,37 @@ Fonts: `fonts` lists every face a production uses, `{ family, weight, style?, sr
 
 The `INTER` font set, `THEME` defaults and `theme.*` tokens also come from here.
 
+## Product capture → prop library
+
+Turn a real product's UI into editable props.
+
+```bash
+pnpm capture <url | saved-page.html> [--out dir] [--component name=css …] [--no-states]   # → dir/spec.json + element screenshots
+pnpm generate dir/spec.json --product Name [--out dir/lib] [--fiction map.json] [--only a,b] # → lib/props.ts + lib/manifest.json
+```
+
+- **Sources.**
+  - A URL is loaded only if its `robots.txt` allows generic agents.
+  - A page saved from your own browser ("Webpage, Complete") loads offline: every non-file request is blocked.
+  - Images are recorded as slots, never downloaded.
+- **Spec** (`src/capture.ts`, `ProductSpec`):
+  - **Tokens:** colour roles `page`, `surface`, `ink`, `muted`, `line`, `primary`, `primaryInk`, plus histograms of colours, type scale, radii, shadows and spacing.
+  - **Fonts:** each with its nearest bundled substitute.
+  - **Components:** the ones you pass with `--component`, or detected ones: nav, dialogs, status toasts, repeated list items, main sections.
+  - **Component trees:**
+    - Parts are named from test ids, BEM elements, aria labels or a control's own label.
+    - Layout comes from measured geometry.
+    - **States** (`hover`, `focus`, `pressed`) are forced through the DevTools protocol, so nothing is clicked.
+    - **Actions** are `click`, `type`, `select`, `open` and `toggle`.
+- **Props** (`src/generate.ts`): ordinary JellyBean code you can edit.
+  - Rows and columns keep measured gaps and padding; uneven gaps become exact spacers.
+  - A child that spans its parent gets `'fill'`.
+  - One-sided borders become divider rects.
+  - Hover backgrounds start from the backdrop colour, so they animate.
+  - Each factory takes `{ id, text: { 'part.path': '…' }, images: { slot: 'file.png' } }`.
+  - `--fiction` swaps exact strings, for example real names → fictional ones.
+- **Manifest:** for each prop, its size, parts (path, kind, box, text), text slots, image slots, measured states and actions. Each action comes with the cue that performs it; `${id}` in a cue is the prop's id.
+
 ## Programmatic use
 
 ```ts

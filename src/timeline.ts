@@ -76,5 +76,28 @@ export function evaluate(c: Compiled, t: number): Frame {
   const time = Math.max(0, Math.min(c.duration, t))
   const values: Record<string, Value> = {}
   for (const key in c.tracks) values[key] = sample(c.tracks[key], time)
+  camera(c, time, values)
   return { t: time, values, active: c.cues.filter((q) => q.t0 <= time && time < q.t1) }
+}
+
+/** The segment of a track running at t, if any. */
+function running(track: Track | undefined, t: number): Segment | undefined {
+  const s = track?.segments.findLast((x) => x.t0 <= t)
+  return s && t < s.t1 && s.ease !== 'step' ? s : undefined
+}
+/** A camera zoom changes geometrically (each moment scales by the same factor, so a long pull doesn't rush its start
+ *  and crawl at its end), and a pan moving with it travels in step with the scale: the share of the way the centre has
+ *  gone is the share of the way 1/zoom has gone, so the frame's edges slide steadily instead of the centre racing ahead. */
+function camera(c: Compiled, t: number, values: Record<string, Value>) {
+  const zs = running(c.tracks['camera:zoom'], t)
+  if (!zs) return
+  const z0 = (zs.from ?? c.tracks['camera:zoom'].base) as number, z1 = zs.to as number
+  if (!(z0 > 0 && z1 > 0) || Math.abs(z1 / z0 - 1) < 0.01) return
+  const p = ease(zs.ease, (t - zs.t0) / (zs.t1 - zs.t0)), z = z0 * (z1 / z0) ** p
+  values['camera:zoom'] = z
+  const w = (1 / z - 1 / z0) / (1 / z1 - 1 / z0)
+  for (const k of ['cx', 'cy']) {
+    const s = running(c.tracks[`camera:${k}`], t)
+    if (s && s.t0 === zs.t0 && s.t1 === zs.t1) { const a = (s.from ?? c.tracks[`camera:${k}`].base) as number; values[`camera:${k}`] = a + ((s.to as number) - a) * w }
+  }
 }

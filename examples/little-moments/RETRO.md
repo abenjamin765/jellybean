@@ -122,3 +122,27 @@ voice in the score (pluck, key ticks, pops).
   error. (The SVG renderer draws them; the depth HUD still draws only the main cursor.)
 
 **Still open:** per-cursor motion personality (eases); shadow animation; `set` on box tracks could carry children.
+
+## 05 · A thousand little memories (photo library)
+
+**What it is.** 13.6 s, flat. An evening at the sea fills the frame; the camera pulls away and it becomes one
+square in a day, a month, then three years of a library (1,008 drawn pictures, tinted by season, with month and year
+headings that become legible at their own scale); a birthday candle catches the light with a soft halo; the camera
+travels back through the years until that picture fills the frame, on one quiet piano note.
+
+**Hard or missing**
+- **Zoom was linear.** A 50× pull with linear zoom spends most of its time crawling at the wide end and rushes the
+  close end. I built the move as a chain of six geometric steps, each with its own centre computed so the frame's
+  edges slide steadily. It worked, but it's maths no author should have to do.
+- **Blank frames.** The opening fade (a translucent group under a 10× camera) rendered as flat grey. resvg sizes an
+  opacity layer to the group's whole content, and the year headings thousands of pixels away made it too large to
+  draw. Off-screen text and paths were never culled (only rectangles and images were).
+- **The film 02 crash is a different bug.** I tried the same fix there and a translucent group with a huge
+  backdrop and a shadowed child still aborts resvg. That one stays open (the veil workaround stays).
+- A thousand tiles compile in about 2 s and render at the usual speed. Scale wasn't a problem.
+
+**Engine changes (before film 06)**
+- **Geometric camera zoom.** `camera:zoom` now interpolates geometrically, and a pan made in the same move
+  (`cx`/`cy` with the same start and end) travels in step with 1/zoom. The film's two big moves are now one cue each.
+  This changes every film's camera slightly (fits now pan in step with their zoom).
+- Text and paths wholly outside the frame aren't drawn, which fixed the blank frames.

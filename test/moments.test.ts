@@ -102,3 +102,19 @@ describe('after 04 (Better together)', () => {
     expect(film(cursor.move('r', { who: 'nobody' })).diagnostics.map((d) => d.code)).toContain('unknown-cursor')
   })
 })
+
+describe('after 05 (A thousand little memories)', () => {
+  it('text and paths wholly outside the frame are not drawn (keeps translucent groups small for resvg)', () => {
+    const c = film(set('camera', 'zoom', 8), group({ id: 'g' }, text({ id: 'far', x: 5000, y: 5000, text: 'far away', font: { size: 20 } }), rect({ id: 'r', x: 90, y: 50, width: 20, height: 20, fill: '#f00' })))
+    expect(renderSVG(c, evaluate(c, 0))).not.toContain('far away')
+  })
+})
+
+describe('after 05, part 2', () => {
+  it('camera zoom interpolates geometrically, and a pan made with it travels in step with the scale', () => {
+    const c = film(parallel(set('camera', 'zoom', 4, { duration: 1000, ease: 'linear' }), set('camera', 'cx', 200, { duration: 1000, ease: 'linear' })))
+    const v = evaluate(c, 500).values
+    expect(v['camera:zoom']).toBeCloseTo(2) // √(1·4), not 2.5
+    expect(v['camera:cx']).toBeCloseTo(100 + 100 * ((1 / 2 - 1) / (1 / 4 - 1)))
+  })
+})

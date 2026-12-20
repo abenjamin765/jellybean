@@ -129,6 +129,9 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       if (trim > 0.001) body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}${dash}/>`
     }
     if (bodyless) body = ''
+    // text and paths wholly outside the frame aren't drawn either: besides saving work, it keeps a translucent group's
+    // bounds small (resvg sizes an opacity layer to its group's content, and a far-flung one at high zoom draws blank or crashes)
+    if (body && (n.type === 'text' || n.type === 'path') && offscreen(here, x, y, w, h, sw + 3 * num(`${n.id}:blur`, n.blur ?? 0))) body = ''
     const so = num(`${n.id}:so`, 1) // surface (own body) opacity
     if (so <= 0.001) body = ''
     else if (so < 0.999 && body) body = `<g opacity="${n3(so)}">${body}</g>`

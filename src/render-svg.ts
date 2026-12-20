@@ -56,6 +56,17 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     const x0 = (x + inh.tx - reach) * k + ox, y0 = (y + inh.ty - reach) * k + oy, x1 = (x + inh.tx + w + reach) * k + ox, y1 = (y + inh.ty + h + reach) * k + oy
     return x1 < 0 || y1 < 0 || x0 > FW || y0 > FH
   }
+  /** A rect's box trimmed to the frame plus `reach` (exact positions only; null: leave it as is). resvg panics on a
+   *  translucent group holding filtered content and a rect far larger than the canvas, so huge backdrops are cut down
+   *  to what can be seen: the cut edges lie outside the frame, so nothing visible changes. */
+  const toFrame = (inh: Inherit, x: number, y: number, w: number, h: number, reach: number) => {
+    if (inh.exact === false || dp?.view) return null
+    const [k, ox, oy] = inh.screen ? [1, 0, 0] : [z, W / 2 - cx * z, H / 2 - cy * z]
+    const fx0 = (-ox) / k - inh.tx - reach, fy0 = (-oy) / k - inh.ty - reach, fx1 = (W - ox) / k - inh.tx + reach, fy1 = (H - oy) / k - inh.ty + reach
+    if (x >= fx0 && y >= fy0 && x + w <= fx1 && y + h <= fy1) return null
+    const x0 = Math.max(x, fx0), y0 = Math.max(y, fy0), x1 = Math.min(x + w, fx1), y1 = Math.min(y + h, fy1)
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
+  }
   const lifted: [Resolved, Inherit][] = []
   /** Children in drawing order: by `order` (animatable), ties in source order. */
   const byOrder = (cs: Resolved[]) => cs.some((ch) => ch.order !== undefined || typeof v[`${ch.id}:order`] === 'number')
@@ -90,16 +101,22 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       const g = s && s[0] !== '#' ? gradient(s) : undefined
       if (!g) return s
       const gid = `gr-${n.id}-${which}`, st = g.stops.map(([col, o]) => `<stop offset="${n3(o)}" stop-color="${at(col)}"/>`).join('')
-      const r = (g.angle * Math.PI) / 180, dx = Math.sin(r) / 2, dy = -Math.cos(r) / 2
-      defs.push(g.kind === 'linear' ? `<linearGradient id="${at(gid)}" x1="${n3(0.5 - dx)}" y1="${n3(0.5 - dy)}" x2="${n3(0.5 + dx)}" y2="${n3(0.5 + dy)}">${st}</linearGradient>` : `<radialGradient id="${at(gid)}">${st}</radialGradient>`)
+      // in user space, laid out like CSS (the gradient line through the centre, long enough to reach the corners), so
+      // the paint stays put when the shape is trimmed to the frame
+      const r = (g.angle * Math.PI) / 180, sx = Math.sin(r), sy = -Math.cos(r), L = Math.abs(w * sx) + Math.abs(h * sy), mx = x + w / 2, my = y + h / 2
+      defs.push(g.kind === 'linear'
+        ? `<linearGradient id="${at(gid)}" gradientUnits="userSpaceOnUse" x1="${n3(mx - (sx * L) / 2)}" y1="${n3(my - (sy * L) / 2)}" x2="${n3(mx + (sx * L) / 2)}" y2="${n3(my + (sy * L) / 2)}">${st}</linearGradient>`
+        : `<radialGradient id="${at(gid)}" gradientUnits="userSpaceOnUse" cx="${n3(mx)}" cy="${n3(my)}" r="${n3(Math.max(w, h) / 2)}">${st}</radialGradient>`)
       return `url(#${gid})`
     }
     const paint = (dflt: string) => `fill="${at(grad(fill, 'f') ?? dflt)}"${stroke && stroke !== 'none' ? ` stroke="${at(grad(stroke, 's')!)}" stroke-width="${n3(sw)}"` : ''}`
     let body = ''
     if (n.type === 'rect') {
       let filter = ''
-      if (n.shadow) {
-        const sh = n.shadow
+      // the shadow animates through shadowY / shadowBlur / shadowOpacity (a card lifting off the board)
+      const sh0 = n.shadow ?? { y: 0, blur: 0, color: '#000000', opacity: 0 }
+      const sh = { ...sh0, y: num(`${n.id}:shadowY`, sh0.y), blur: num(`${n.id}:shadowBlur`, sh0.blur), opacity: num(`${n.id}:shadowOpacity`, sh0.opacity) }
+      if (sh.opacity > 0.001) {
         // The filter region is the shadow's own reach (3σ around the box, shifted by dy), not a
         // generous percentage: blur cost scales with region area (ADR: 288 → measured below).
         const r = 1.5 * sh.blur, top = Math.min(0, sh.y) - r, bottom = Math.max(0, sh.y) + r
@@ -108,8 +125,11 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       }
       // strokes are drawn inside the box, like CSS borders
       const i = stroke && stroke !== 'none' ? sw / 2 : 0
-      if (!offscreen(here, x, y, w, h, n.shadow ? 1.5 * n.shadow.blur + Math.abs(n.shadow.y) : sw))
-        body = `<rect x="${n3(x + i)}" y="${n3(y + i)}" width="${n3(w - 2 * i)}" height="${n3(h - 2 * i)}" ${corners(radius, w - 2 * i, h - 2 * i)} ${paint('none')}${filter}/>`
+      const reach = sh.opacity > 0.001 ? 1.5 * sh.blur + Math.abs(sh.y) : sw
+      if (!offscreen(here, x, y, w, h, reach)) {
+        const b = w * h * z * z > 4 * W * H ? toFrame(here, x, y, w, h, reach + radius + 8) ?? { x, y, w, h } : { x, y, w, h }
+        body = `<rect x="${n3(b.x + i)}" y="${n3(b.y + i)}" width="${n3(b.w - 2 * i)}" height="${n3(b.h - 2 * i)}" ${corners(radius, w - 2 * i, h - 2 * i)} ${paint('none')}${filter}/>`
+      }
     } else if (n.type === 'text' && n.graphemes) {
       const swapped = typeof v[`${n.id}:text`] === 'string' && v[`${n.id}:text`] !== n.text ? [...(v[`${n.id}:text`] as string)] : undefined // set(t, 'text', s): a step
       const chars = num(`${n.id}:chars`, (swapped ?? n.graphemes).length)

@@ -186,7 +186,26 @@ describe('after 10 (A little more curious)', () => {
     expect(c.diagnostics.filter((d) => d.level === 'error')).toEqual([])
     expect(evaluate(c, 500).values['sky:fill']).toBe('linear(180deg, #800000 0%, #ffffff 100%)')
     const svg = renderSVG(c, evaluate(c, 0))
-    expect(svg).toContain('<linearGradient id="gr-sky-f" x1="0.5" y1="0" x2="0.5" y2="1">')
+    expect(svg).toContain('<linearGradient id="gr-sky-f" gradientUnits="userSpaceOnUse" x1="100" y1="0" x2="100" y2="120">')
     expect(svg).toContain('fill="url(#gr-sky-f)"')
+  })
+})
+
+describe('during 11 (Done)', () => {
+  it("a rect's shadow animates (shadowY, shadowBlur, shadowOpacity), even from none", () => {
+    const stage = group({ id: 'g' }, rect({ id: 'card', x: 20, y: 20, width: 60, height: 40, fill: '#fff' }))
+    const c = film(parallel(set('card', 'shadowOpacity', 0.4, { duration: 1000, ease: 'linear' }), set('card', 'shadowY', 20, { duration: 1000, ease: 'linear' }), set('card', 'shadowBlur', 30, { duration: 1000, ease: 'linear' })), stage)
+    expect(renderSVG(c, evaluate(c, 0))).not.toContain('feDropShadow')
+    expect(renderSVG(c, evaluate(c, 500))).toContain('<feDropShadow dx="0" dy="10" stdDeviation="7.5" flood-color="#000000" flood-opacity="0.2"/>')
+  })
+})
+
+describe('after 11 (Done)', () => {
+  it('a rect far larger than the frame is drawn trimmed to the frame (keeps resvg from panicking), gradient unchanged', () => {
+    const stage = group({ id: 'g' }, group({ id: 'w', opacity: 0.5 }, rect({ id: 'bg', x: -5000, y: -5000, width: 10200, height: 10120, fill: 'linear(90deg, #000000, #ffffff)' })))
+    const svg = renderSVG(film(set('camera', 'zoom', 1.5), stage), evaluate(film(set('camera', 'zoom', 1.5), stage), 10))
+    const m = /<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*fill="url\(#gr-w\.bg-f\)"/.exec(svg)!
+    expect(Number(m[3])).toBeLessThan(400)
+    expect(svg).toContain('x1="-5000" y1="60" x2="5200" y2="60"')
   })
 })

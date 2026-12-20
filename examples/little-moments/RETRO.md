@@ -272,3 +272,33 @@ line, the horizon contracts into the field, the page goes white again.
   Two gradients of the same kind and stop count tween stop by stop. The film's sky and ground now use them.
 
 **Still open:** blend modes (screen / add for light); typing into text that is later split.
+
+## 11 · Done (task board)
+
+**What it is.** 12.6 s, flat. A five-list board for an invented "Studio move" on a dusk gradient, seen close. A
+cursor picks up "Book the van": the card tilts, grows slightly and its shadow deepens as it lifts. The camera travels
+with it past Review while Doing closes the gap behind it and Done opens a space at the top. It settles flat, a green
+check pops in, the first label turns green, and the camera breathes out to show the whole board on a low chord.
+
+**Hard or missing**
+- **Shadows couldn't animate.** A lifted card is mostly its shadow. Shadows were static, so I added animatable
+  `shadowY`, `shadowBlur` and `shadowOpacity` during the film.
+- **During a morph, the destination is what's drawn.** I tilted and lifted the source card and saw nothing: the
+  morph draws the destination's card in flight. The lifted look has to be handed to `boardB.van` as the move starts.
+  It works, but it isn't obvious, and nothing warns you.
+- **Repeated keys mix cards up.** I keyed the parts of every card ('title', 'chips', 'foot'). Keys are global, so
+  the morph matched one card's title to another's, and text flew between cards. Removing the inner keys fixed it.
+  Duplicate keys should be an error.
+- **A carried card passes under the next list.** Lists draw in order, so the card went behind Review. `lift` (the
+  engine's internal "draw above everything") fixed it, but a lifted node fades separately from its group, so it
+  stayed bright in the closing fade until I dropped it again.
+- **The resvg crash came back** (frame 100: a translucent world, card shadows, a backdrop much larger than the
+  frame, under a 1.5× camera). This time it reproduced on a single frame, so I could find the cause.
+
+**Engine changes (before film 12)**
+- **Animatable shadows** (`shadowY`, `shadowBlur`, `shadowOpacity`), also on rects that start with none.
+- **Huge rects are trimmed to the frame** before drawing (only edges outside the frame move). This fixes the resvg
+  panic from film 02 too: the film 02 fade that crashed now renders without its workaround. Gradients are now laid
+  out in user space, like CSS, so trimming doesn't shift them.
+
+**Still open:** an error for duplicate keys; a warning when a cue animates a morph's source while the morph runs.

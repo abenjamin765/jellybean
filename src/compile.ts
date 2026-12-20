@@ -30,7 +30,7 @@ const rng = (seed: number) => () => {
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 const BOX = { bx: 'x', by: 'y', bw: 'w', bh: 'h' } as const
 /** What `set` can drive. Box props also take their authoring names (x, y, width, height). */
-const NODE_PROPS = ['opacity', 'scale', 'rotate', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'trim', 'order', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift']
+const NODE_PROPS = ['opacity', 'scale', 'rotate', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'trim', 'order', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift', 'shadowY', 'shadowBlur', 'shadowOpacity']
 const CAMERA_PROPS = ['cx', 'cy', 'zoom', 'yaw', 'pitch']
 const CURSOR_PROPS = ['x', 'y', 'opacity', 'shape', 'press', 'pulse']
 const SET_ALIAS: Record<string, string> = { x: 'bx', y: 'by', width: 'bw', height: 'bh' }
@@ -80,6 +80,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if (prop === 'opacity') return n.opacity ?? 1
     if (prop === 'scale') return 1
     if (prop === 'rotate') return n.rotate ?? 0
+    if (prop === 'shadowY' || prop === 'shadowBlur' || prop === 'shadowOpacity') return n.shadow?.[prop === 'shadowY' ? 'y' : prop === 'shadowBlur' ? 'blur' : 'opacity'] ?? 0
     if (prop === 'chars') return n.graphemes?.length ?? 0
     if (prop === 'fill') return n.fill ?? 'none'
     if (prop === 'stroke') return n.stroke ?? 'none'

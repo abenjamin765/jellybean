@@ -1,0 +1,556 @@
+{
+ "source": "examples/specimens/capture/page.html",
+ "captured": "2026-12-20T03:40:10.471Z",
+ "title": "Larkspur · Reading list",
+ "viewport": [
+  1280,
+  900
+ ],
+ "tokens": {
+  "roles": {
+   "page": "#f3efe7",
+   "surface": "#fffdf8",
+   "ink": "#2b2520",
+   "muted": "#8a7a68",
+   "primary": "#c2552d",
+   "primaryInk": "#ffffff"
+  },
+  "colors": [
+   {
+    "value": "#f3efe7",
+    "use": "background",
+    "weight": 11520
+   },
+   {
+    "value": "#fffdf8",
+    "use": "background",
+    "weight": 1339
+   },
+   {
+    "value": "#f6f0e4",
+    "use": "background",
+    "weight": 585
+   },
+   {
+    "value": "#c2552d",
+    "use": "background",
+    "weight": 43
+   },
+   {
+    "value": "#2b2520",
+    "use": "text",
+    "weight": 4
+   },
+   {
+    "value": "#8a7a68",
+    "use": "text",
+    "weight": 3
+   },
+   {
+    "value": "#ffffff",
+    "use": "text",
+    "weight": 1
+   }
+  ],
+  "type": [
+   {
+    "size": 16,
+    "weight": 600,
+    "lineHeight": 22.4,
+    "count": 3
+   },
+   {
+    "size": 14,
+    "weight": 400,
+    "lineHeight": 19.6,
+    "count": 3
+   },
+   {
+    "size": 20,
+    "weight": 700,
+    "lineHeight": 28,
+    "count": 1
+   },
+   {
+    "size": 15,
+    "weight": 600,
+    "count": 1
+   }
+  ],
+  "radii": [
+   {
+    "value": 12,
+    "count": 3
+   },
+   {
+    "value": 18,
+    "count": 1
+   },
+   {
+    "value": 10,
+    "count": 1
+   }
+  ],
+  "shadows": [
+   {
+    "value": "rgba(60, 40, 20, 0.12) 0px 12px 32px 0px",
+    "count": 1
+   }
+  ],
+  "spacing": [
+   {
+    "value": 12,
+    "count": 9
+   },
+   {
+    "value": 14,
+    "count": 3
+   },
+   {
+    "value": 20,
+    "count": 2
+   },
+   {
+    "value": 8,
+    "count": 2
+   },
+   {
+    "value": 10,
+    "count": 1
+   },
+   {
+    "value": 16,
+    "count": 1
+   }
+  ]
+ },
+ "fonts": [
+  {
+   "family": "Inter",
+   "stack": "Inter, system-ui, sans-serif",
+   "weights": [
+    400,
+    600,
+    700
+   ],
+   "substitute": "Inter",
+   "exact": true
+  }
+ ],
+ "components": [
+  {
+   "name": "list",
+   "selector": ".list",
+   "tree": {
+    "name": "list",
+    "tag": "section",
+    "box": [
+     0,
+     0,
+     460,
+     291.17
+    ],
+    "style": {
+     "fill": "#fffdf8",
+     "radius": 18,
+     "shadow": "rgba(60, 40, 20, 0.12) 0px 12px 32px 0px"
+    },
+    "actions": [],
+    "aria": {
+     "label": "Reading list"
+    },
+    "layout": {
+     "dir": "column",
+     "gap": 14,
+     "pad": [
+      20,
+      20,
+      20,
+      20
+     ],
+     "align": "start",
+     "justify": "start"
+    },
+    "children": [
+     {
+      "name": "title",
+      "tag": "h1",
+      "box": [
+       20,
+       20,
+       420,
+       28
+      ],
+      "style": {
+       "color": "#2b2520",
+       "font": {
+        "size": 20,
+        "weight": 700,
+        "family": "Inter, system-ui, sans-serif",
+        "lineHeight": 28
+       }
+      },
+      "actions": [],
+      "text": "Reading list",
+      "children": []
+     },
+     {
+      "name": "list",
+      "tag": "ul",
+      "box": [
+       20,
+       62,
+       420,
+       155.17
+      ],
+      "style": {},
+      "actions": [],
+      "layout": {
+       "dir": "column",
+       "gap": 8,
+       "pad": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "align": "start",
+       "justify": "start"
+      },
+      "children": [
+       {
+        "name": "item",
+        "tag": "li",
+        "box": [
+         20,
+         62,
+         420,
+         46.39
+        ],
+        "style": {
+         "fill": "#f6f0e4",
+         "radius": 12
+        },
+        "actions": [],
+        "key": "a",
+        "layout": {
+         "dir": "row",
+         "gap": 224.09,
+         "pad": [
+          12,
+          14,
+          12,
+          14
+         ],
+         "align": "center",
+         "justify": "start"
+        },
+        "states": {
+         "hover": {
+          "": {
+           "fill": "#efe4cf"
+          }
+         },
+         "pressed": {
+          "": {
+           "fill": "#efe4cf"
+          }
+         }
+        },
+        "children": [
+         {
+          "name": "title",
+          "tag": "span",
+          "box": [
+           34,
+           74,
+           104.64,
+           22.39
+          ],
+          "style": {
+           "color": "#2b2520",
+           "font": {
+            "size": 16,
+            "weight": 600,
+            "family": "Inter, system-ui, sans-serif",
+            "lineHeight": 22.4
+           }
+          },
+          "actions": [],
+          "text": "The Salt Road",
+          "children": []
+         },
+         {
+          "name": "by",
+          "tag": "span",
+          "box": [
+           362.73,
+           75.39,
+           63.27,
+           19.59
+          ],
+          "style": {
+           "color": "#8a7a68",
+           "font": {
+            "size": 14,
+            "weight": 400,
+            "family": "Inter, system-ui, sans-serif",
+            "lineHeight": 19.6
+           }
+          },
+          "actions": [],
+          "text": "M. Okafor",
+          "children": []
+         }
+        ]
+       },
+       {
+        "name": "item-2",
+        "tag": "li",
+        "box": [
+         20,
+         116.39,
+         420,
+         46.39
+        ],
+        "style": {
+         "fill": "#f6f0e4",
+         "radius": 12
+        },
+        "actions": [],
+        "key": "b",
+        "layout": {
+         "dir": "row",
+         "gap": 226.99,
+         "pad": [
+          12,
+          14,
+          12,
+          14
+         ],
+         "align": "center",
+         "justify": "start"
+        },
+        "states": {
+         "hover": {
+          "": {
+           "fill": "#efe4cf"
+          }
+         },
+         "pressed": {
+          "": {
+           "fill": "#efe4cf"
+          }
+         }
+        },
+        "children": [
+         {
+          "name": "title",
+          "tag": "span",
+          "box": [
+           34,
+           128.39,
+           91.42,
+           22.39
+          ],
+          "style": {
+           "color": "#2b2520",
+           "font": {
+            "size": 16,
+            "weight": 600,
+            "family": "Inter, system-ui, sans-serif",
+            "lineHeight": 22.4
+           }
+          },
+          "actions": [],
+          "text": "Small Hours",
+          "children": []
+         },
+         {
+          "name": "by",
+          "tag": "span",
+          "box": [
+           352.41,
+           129.78,
+           73.59,
+           19.6
+          ],
+          "style": {
+           "color": "#8a7a68",
+           "font": {
+            "size": 14,
+            "weight": 400,
+            "family": "Inter, system-ui, sans-serif",
+            "lineHeight": 19.6
+           }
+          },
+          "actions": [],
+          "text": "J. Lindqvist",
+          "children": []
+         }
+        ]
+       },
+       {
+        "name": "item-3",
+        "tag": "li",
+        "box": [
+         20,
+         170.78,
+         420,
+         46.39
+        ],
+        "style": {
+         "fill": "#f6f0e4",
+         "radius": 12
+        },
+        "actions": [],
+        "key": "c",
+        "layout": {
+         "dir": "row",
+         "gap": 205.68,
+         "pad": [
+          12,
+          14,
+          12,
+          14
+         ],
+         "align": "center",
+         "justify": "start"
+        },
+        "states": {
+         "hover": {
+          "": {
+           "fill": "#efe4cf"
+          }
+         },
+         "pressed": {
+          "": {
+           "fill": "#efe4cf"
+          }
+         }
+        },
+        "children": [
+         {
+          "name": "title",
+          "tag": "span",
+          "box": [
+           34,
+           182.78,
+           125.91,
+           22.39
+          ],
+          "style": {
+           "color": "#2b2520",
+           "font": {
+            "size": 16,
+            "weight": 600,
+            "family": "Inter, system-ui, sans-serif",
+            "lineHeight": 22.4
+           }
+          },
+          "actions": [],
+          "text": "A Field of Clocks",
+          "children": []
+         },
+         {
+          "name": "by",
+          "tag": "span",
+          "box": [
+           365.59,
+           184.17,
+           60.41,
+           19.6
+          ],
+          "style": {
+           "color": "#8a7a68",
+           "font": {
+            "size": 14,
+            "weight": 400,
+            "family": "Inter, system-ui, sans-serif",
+            "lineHeight": 19.6
+           }
+          },
+          "actions": [],
+          "text": "R. Duarte",
+          "children": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "add-a-book",
+      "tag": "button",
+      "box": [
+       20,
+       233.17,
+       112.33,
+       38
+      ],
+      "style": {
+       "fill": "#c2552d",
+       "radius": 10
+      },
+      "actions": [
+       "click"
+      ],
+      "layout": {
+       "dir": "row",
+       "gap": 0,
+       "pad": [
+        10,
+        16,
+        10,
+        16
+       ],
+       "align": "center",
+       "justify": "center"
+      },
+      "states": {
+       "hover": {
+        "": {
+         "fill": "#a8461f"
+        }
+       },
+       "pressed": {
+        "": {
+         "fill": "#a8461f"
+        }
+       }
+      },
+      "children": [
+       {
+        "name": "label",
+        "tag": "text",
+        "text": "Add a book",
+        "box": [
+         36,
+         243.17,
+         80.33,
+         18
+        ],
+        "style": {
+         "color": "#ffffff",
+         "font": {
+          "size": 15,
+          "weight": 600,
+          "family": "Inter, system-ui, sans-serif",
+          "lineHeight": 18,
+          "align": "center"
+         }
+        },
+        "actions": [],
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "shot": "list.png",
+   "backdrop": "list.backdrop.png",
+   "pageBackdrop": "backdrop.png"
+  }
+ ],
+ "shot": "page.png",
+ "backdrop": "backdrop.png"
+}

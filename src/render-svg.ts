@@ -20,7 +20,12 @@ export function boxAt(n: Resolved, values: Record<string, Value>) {
  *  oval). SVG given only rx reuses it for ry and clamps each axis on its own, which stretches the corners. */
 const corners = (r: number, w: number, h: number) => { const k = n3(Math.max(0, Math.min(r, w / 2, h / 2))); return `rx="${k}" ry="${k}"` }
 
-export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => string } = {}): string {
+/** WebGL depth passes (src/depth.ts): `view` is a world rect rendered at `scale`; `layer` picks one layer's subtree
+ *  (else the base: everything but the layers); `hud` renders only screen nodes and the cursor, transparent. */
+export interface DepthPass { layers: Set<string>; view?: [number, number, number, number]; scale?: number; layer?: string; hud?: { cursor: [number, number] | null } }
+
+export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => string; depth?: DepthPass } = {}): string {
+  const dp = o.depth
   const [W, H] = c.size
   const v = f.values
   const num = (key: string, d: number) => (typeof v[key] === 'number' ? (v[key] as number) : d)
@@ -33,13 +38,25 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
    *  filtered or clipped content that lies wholly off the canvas, and it is invisible anyway, so it isn't drawn. */
   const offscreen = (inh: Inherit, x: number, y: number, w: number, h: number, reach: number) => {
     if (inh.exact === false) return false
-    const [k, ox, oy] = inh.screen ? [1, 0, 0] : [z, W / 2 - cx * z, H / 2 - cy * z]
+    const v = dp?.view
+    const [k, ox, oy, FW, FH] = v ? [1, -v[0], -v[1], v[2], v[3]] : inh.screen ? [1, 0, 0, W, H] : [z, W / 2 - cx * z, H / 2 - cy * z, W, H]
     const x0 = (x + inh.tx - reach) * k + ox, y0 = (y + inh.ty - reach) * k + oy, x1 = (x + inh.tx + w + reach) * k + ox, y1 = (y + inh.ty + h + reach) * k + oy
-    return x1 < 0 || y1 < 0 || x0 > W || y0 > H
+    return x1 < 0 || y1 < 0 || x0 > FW || y0 > FH
   }
   const lifted: [Resolved, Inherit][] = []
 
   const node = (n: Resolved, inh: Inherit = { o: 1, tx: 0, ty: 0 }, top = false): string => {
+    // depth passes: a layer is drawn only in its own pass; the passes to a layer keep ancestors' transforms, not their bodies
+    let bodyless = false
+    if (dp && !top) {
+      const own = dp.layers.has(n.id)
+      if (dp.layer === undefined) { if (own) return '' }
+      else if (n.id !== dp.layer) {
+        if (own) return ''
+        if (n.id === c.scene.id || dp.layer.startsWith(`${n.id}.`)) bodyless = true
+        else if (!n.id.startsWith(`${dp.layer}.`)) return ''
+      }
+    }
     const opacity = num(`${n.id}:opacity`, n.opacity ?? 1) * num(`${n.id}:vis`, n.hidden ? 0 : 1)
     if (opacity <= 0.001) return ''
     const tx = num(`${n.id}:tx`, 0), ty = num(`${n.id}:ty`, 0), s = num(`${n.id}:scale`, 1)
@@ -91,6 +108,7 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     } else if (n.type === 'path' && n.d) {
       body = `<path transform="translate(${n3(x)} ${n3(y)})" d="${at(n.d)}" ${paint('none')}/>`
     }
+    if (bodyless) body = ''
     const so = num(`${n.id}:so`, 1) // surface (own body) opacity
     if (so <= 0.001) body = ''
     else if (so < 0.999 && body) body = `<g opacity="${n3(so)}">${body}</g>`
@@ -105,10 +123,29 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       kids = `<g clip-path="url(#cl-${at(n.id)})">${kids}</g>`
     }
     const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}`
+    // a raised depth layer casts a soft shadow that grows with its height (WebGL only: the SVG renderer is flat)
+    const lz = dp && n.id === dp.layer ? num(`${n.id}:z`, n.z ?? 0) : 0
+    if (lz > 0.5) {
+      defs.push(`<filter id="lz-${at(n.id)}" filterUnits="userSpaceOnUse" x="${n3(x - 3 * lz - 40)}" y="${n3(y - 3 * lz - 40)}" width="${n3(w + 6 * lz + 80)}" height="${n3(h + 6 * lz + 80)}"><feDropShadow dx="0" dy="${n3(lz * 0.25)}" stdDeviation="${n3(4 + lz * 0.18)}" flood-color="#0b1020" flood-opacity="${n3(Math.min(0.22, lz / 400))}"/></filter>`)
+      return `<g id="${at(n.id)}"${attrs}><g filter="url(#lz-${at(n.id)})">${body}${kids}</g></g>`
+    }
     return `<g id="${at(n.id)}"${attrs}>${body}${kids}</g>`
   }
 
   const cx = num('camera:cx', W / 2), cy = num('camera:cy', H / 2), z = num('camera:zoom', 1)
+  if (dp?.hud) { // screen layers + cursor, over the 3D frame
+    const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n, { o: 1, tx: 0, ty: 0, screen: true })).join('')
+    const op = num('cursor:opacity', 1), k = (H / 720) * 1.25 * (1 - 0.12 * num('cursor:press', 0)), at0 = dp.hud.cursor
+    const cur = at0 && op > 0.001 ? `<g id="cursor" transform="translate(${n3(at0[0])} ${n3(at0[1])}) scale(${n3(k)})"${op < 1 ? ` opacity="${n3(op)}"` : ''}><path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>` : ''
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs>${hud}${cur}</svg>`
+  }
+  if (dp?.view) { // one depth pass in world space: base (with background) or a single layer (transparent)
+    let body = node({ ...c.scene, children: c.scene.children.filter((n) => !n.screen) }, { o: 1, tx: 0, ty: 0, exact: true })
+    for (const [n, inh] of lifted) body += `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}">${node(n, inh, true)}</g>`
+    const [vx, vy, vw, vh] = dp.view, sc = dp.scale ?? 1
+    const bg = dp.layer === undefined ? `<rect x="${n3(vx)}" y="${n3(vy)}" width="${n3(vw)}" height="${n3(vh)}" fill="${at(c.background)}"/>` : ''
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(vw * sc)}" height="${Math.round(vh * sc)}" viewBox="${n3(vx)} ${n3(vy)} ${n3(vw)} ${n3(vh)}"><defs>${defs.join('')}</defs>${bg}${body}</svg>`
+  }
   // screen-space layers (direct children of the stage) are drawn after the camera group, so it never moves them
   let scene = node({ ...c.scene, children: c.scene.children.filter((n) => !n.screen) })
   const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n, { o: 1, tx: 0, ty: 0, screen: true })).join('')

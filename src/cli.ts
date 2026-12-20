@@ -1,6 +1,7 @@
 // ui-motion CLI.
-//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--layout name] [--svg ms,…] [--mp4] [--webm] [--mov] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]
+//   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--layout name] [--svg ms,…] [--mp4 [--depth]] [--webm] [--mov] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]
 // Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png|.svg, video.mp4|.webm|.mov|.webp|.gif (webm, mov, webp, png keep alpha when background is 'none').
+// --depth renders the MP4 with the WebGL depth renderer (z, camera.orbit; headless Chromium + SwiftShader).
 // --width re-renders PNG/MP4/WebP/GIF frames at that width (same aspect); --fps defaults to the production's (GIF: 25).
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -19,10 +20,10 @@ const args = process.argv.slice(2)
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : (args[i + 1] ?? '') }
 const input = args[0]
 if (!input || input.startsWith('--')) {
-  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--layout name] [--svg ms,…] [--mp4] [--webm] [--mov] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]')
+  console.error('usage: tsx src/cli.ts <production.ts|.json> [--out dir] [--png ms,…] [--params file.json|{json}] [--direction name] [--layout name] [--svg ms,…] [--mp4 [--depth]] [--webm] [--mov] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]')
   process.exit(2)
 }
-const KNOWN = ['out', 'png', 'svg', 'params', 'direction', 'layout', 'inspect', 'fps', 'workers', 'width', 'title', 'sheet'], SWITCHES = ['mp4', 'webm', 'mov', 'webp', 'gif', 'publish']
+const KNOWN = ['out', 'png', 'svg', 'params', 'direction', 'layout', 'inspect', 'fps', 'workers', 'width', 'title', 'sheet'], SWITCHES = ['mp4', 'depth', 'webm', 'mov', 'webp', 'gif', 'publish']
 for (let i = 1; i < args.length; i++) {
   const name = args[i].slice(2)
   if (!args[i].startsWith('--') || !(KNOWN.includes(name) || SWITCHES.includes(name))) { console.error(`unknown argument "${args[i]}"`); process.exit(2) }
@@ -79,7 +80,9 @@ const fps = flag('fps') ? Number(flag('fps')) : undefined
 const workers = flag('workers') ? Number(flag('workers')) : undefined
 const progress = (i: number, n: number) => i % 30 === 0 && process.stderr.write(`\rframe ${i}/${n}`)
 if (args.includes('--mp4')) {
-  report.mp4 = await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, width, onFrame: progress })
+  report.mp4 = args.includes('--depth')
+    ? await (await import('./depth-export')).renderDepthMP4(c, `${out}/video.mp4`, baseDir, { fps, workers })
+    : await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, width, onFrame: progress })
   process.stderr.write('\n')
 }
 for (const format of ['webm', 'mov'] as const) {

@@ -55,7 +55,10 @@ states: { focused: { field: { stroke: theme.accent }, 'field.input.caret': { opa
 | `cursor.move(t)` / `cursor.click(t)` / `cursor.drag(from, to, { carry })` | The cursor actor. With `carry`, the dragged thing becomes `to` on the way |
 | `cursor.hide()` / `cursor.show()` | Fade the cursor out or in |
 | `camera.fit(t \| t[], { pad, maxZoom, area, duration, ease })` | Frame one or several targets. It keeps framing them through later relayouts until the next camera cue. `area: [x, y, w, h]` frames into part of the screen (beside a screen-space panel) |
-| `camera.reset({ duration })` | Back to the full stage |
+| `camera.reset({ duration })` | Back to the full stage (and level, if the camera was orbited) |
+| `camera.orbit({ yaw, pitch, duration, ease })` | **WebGL depth only.** Turn the camera around what it frames (degrees; `yaw` left/right, `pitch` up/down). Any camera cue also takes `yaw`/`pitch`. The SVG renderer ignores it |
+
+**Depth (WebGL renderer, opt-in).** A node with `z` (px toward the viewer) becomes a layer: it and its subtree are drawn on their own plane, which separates from the scene when the camera orbits and casts a shadow that grows with its height. Animate it with `set(t, 'z', v)`. The SVG renderer draws such films flat and unchanged. Render with `pnpm export film.ts --mp4 --depth` (headless Chromium + SwiftShader, deterministic), or in code with `renderDepthMP4` / `openDepth` from `src/depth-export`. See `docs/adr/0002-webgl.md` for costs and limits.
 
 Durations are milliseconds. If a cue doesn't give one, it takes the house default (e.g. camera 1100 ms). A duration of 0 is a cut.
 

@@ -66,6 +66,9 @@ export interface Node {
    * whose resolved boxes are interpolated.
    */
   states?: Record<string, Record<string, StateOverride>>
+  /** Depth (px toward the viewer) for the WebGL renderer: the node and its subtree become a layer that separates
+   *  from the scene; animate it with `set(t, 'z', …)`. The SVG renderer draws it flat (ignores z). */
+  z?: number
   /** Image only: a bundled image (png or jpg; resvg can't decode webp), relative like fonts: no URLs, no absolute paths, no `..`. Needs width and height.
    *  @pattern ^(?![/\\])(?![a-zA-Z][\w+.-]*:)(?!.*\.\.)[\w./ -]+\.(png|jpe?g)$ */
   src?: string
@@ -165,7 +168,7 @@ export type Cue =
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease }
   /** Show or hide the cursor actor (fades over `duration`, default 250 ms). */
   | { action: 'cursor'; visible: boolean; duration?: Ms }
-  | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; duration?: Ms; ease?: Ease }
+  | { action: 'camera'; /** One target, or several framed together (union of their boxes); the camera keeps framing them as layout changes, until the next camera cue. */ fit?: Target | Target[]; pad?: number; maxZoom?: number; /** Screen rect [x, y, w, h] to frame into, when part of the frame is taken (a screen-space panel), or a node whose resting box is that rect (follows layout variants). Default: the whole frame. */ area?: [number, number, number, number] | Target; reset?: true; /** WebGL only: orbit the camera around what it frames (degrees; yaw turns left/right, pitch tilts up/down). Flat in SVG. */ yaw?: number; pitch?: number; duration?: Ms; ease?: Ease }
 
 export interface Source {
   version: 1

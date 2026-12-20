@@ -279,8 +279,8 @@ const score = parallel(
   ...every(9250, 15000, 500, p('hat', 0, 0.7, { pan: 0.3 })),
   ...[[9000, 0], [11000, -4], [13000, -2], [15000, 0], [17000, -4], [19000, -2, 950]].map(([ms, n, len = 1900]) => at(ms, sound(p('sub', n, 0.75, { ms: len })))),
   ...every(12000, 20000, 1000, p('kick', 0, 0.55)),
-  ...every(15000, 20000, 250, (i) => p('hat', 0, i % 2 ? 0.35 : 0.6, { pan: i % 2 ? -0.3 : 0.3 })),
-  ...every(16000, 20000, 250, (i) => p('pluck', ARP[i % 8] + 12, 0.32, { pan: (i % 4) / 2 - 0.75, wet: 0.4 })),
+  ...every(15000, 19600, 250, (i) => p('hat', 0, i % 2 ? 0.35 : 0.6, { pan: i % 2 ? -0.3 : 0.3 })),
+  ...every(16000, 19600, 250, (i) => p('pluck', ARP[i % 8] + 12, 0.32, { pan: (i % 4) / 2 - 0.75, wet: 0.4 })),
   // the secret: a breath of silence, then the edit sets a new rhythm in threes
   at(20600, sound({ voice: 'swell', ms: 700, gain: 0.35 })),
   ...every(23500, 27000, 1000, p('kick', 0, 0.55)),

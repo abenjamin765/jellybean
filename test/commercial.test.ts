@@ -13,6 +13,6 @@ describe('The Life Inside', () => {
   })
   it('is silent for the still artifact and for the freeze', () => {
     expect(c.audio![0].t).toBeGreaterThanOrEqual(4500)
-    expect(c.audio!.filter((e) => e.t > 19600 && e.t < 20600)).toEqual([])
+    expect(c.audio!.filter((e) => e.t > 19500 && e.t < 20600)).toEqual([])
   })
 })

@@ -220,3 +220,55 @@ song returns close and full: pads, bass, a plucked counter-line, kick and hats.
 - Fixed a type error I introduced in film 05 (`findLast` isn't in the project's target library).
 
 **Still open:** a shared beat grid for picture and music; centre-anchored resizes.
+
+## 09 · One little victory (language lesson)
+
+**What it is.** 12.9 s, flat. A warm, chunky lesson screen (invented palette and layout): "Ella bebe ___ por la
+mañana." A fingertip picks up the "café" tile; it lifts, starts toward the gap, stops and wobbles, then commits and
+drops into place with a bounce while the CHECK button wakes up. A tap, a held breath of silence, then a "Correct!"
+sheet springs up, the tile turns mint, sunlight spreads from the badge, confetti bursts and tumbles, and the
+progress bar overshoots to full on a rising chime. The whole screen settles with one small bounce.
+
+**Hard or missing**
+- **Paths were long.** The tile lives at `page.bank.cafe` and lands at `pageB.sentence.cafe`; I wrote `page.cafe`
+  first and got "no node". The engine already accepted a unique suffix, but not a path with groups left out.
+- **Confetti couldn't tumble.** There was no rotation anywhere in the engine, so the first cut had paper that slid
+  without turning, which reads as stiff.
+- **Keyed morph across parents worked first time.** The tile moves from the word bank into the sentence, the bank
+  leaves a sunken placeholder and the slot disappears, all from one `morph`. The hesitation before it is plain
+  `tx`/`ty`, and `interrupt` let the morph take over from it cleanly.
+- `cursor.click` pressing the button for me was exactly right here.
+
+**Engine changes (before film 10)**
+- **`rotate`** (degrees, about the box centre) as a node property and an animatable track. The film was re-rendered
+  with tumbling confetti.
+- **Targets may leave out groups in between** (`page.cafe` finds `page.bank.cafe`) when that's unambiguous;
+  otherwise it's an `ambiguous-target` error, as before.
+
+## 10 · A little more curious (search)
+
+**What it is.** 14.4 s, flat. A plain white page, a search field, a blinking caret, and "why is the sky blue?" typed
+with a human rhythm. Enter. The field stretches into a glowing horizon as the camera pulls back and a night
+atmosphere rises around it. The letters lift away one by one and become motes of light. A sun brightens and a beam
+crosses the sky; everywhere it passes, small blue particles scatter outward and the sky turns blue, while a few warm
+motes carry on to the horizon and leave a dusk glow there. Then everything gathers back: the letters return to the
+line, the horizon contracts into the field, the page goes white again.
+
+**Hard or missing**
+- **Text couldn't come apart into letters.** Words were addressable (`q.w2`) but not letters, so there was no way to
+  send each letter off on its own. I added letters during the film (below). Because splitting replaces the text node
+  with its letters, typing and splitting can't share one node: the film types into `q` and swaps to an identical
+  `qs` at the moment the letters lift.
+- **No gradients.** The night sky and the blue sky were first built as stacked bands under a large blur, the same
+  trick as films 01 and 08. It looked fine, but it's slow and imprecise, and this was the third film to need it.
+- **Crossfades go grey.** Fading a dark scene over a white page passes through flat grey. I shortened the fades;
+  blend modes would solve it properly.
+- Particles emitted along the beam took no special support: each one's start time is its position along the line.
+
+**Engine changes (before film 11)**
+- **Letters are addressable** as `text.c{index}` (by grapheme, spaces skipped), each at its place in the line, the way
+  words are as `text.w{index}`.
+- **Gradient fills and strokes:** `linear(180deg, #a, #b 40%, #c)` and `radial(#a, #b)`, drawn as SVG gradients.
+  Two gradients of the same kind and stop count tween stop by stop. The film's sky and ground now use them.
+
+**Still open:** blend modes (screen / add for light); typing into text that is later split.

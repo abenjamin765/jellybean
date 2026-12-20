@@ -3,8 +3,8 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
     "Color": {
-      "description": "Hex color, 'none', or a parameter placeholder.",
-      "pattern": "^(#[0-9a-fA-F]{3,8}|none|\\{\\{[\\w.-]+\\}\\})$",
+      "description": "Hex color, 'none', a parameter placeholder, or a gradient: `linear(180deg, #a, #b 40%, #c)` / `radial(#a, #b)`.",
+      "pattern": "^(#[0-9a-fA-F]{3,8}|none|\\{\\{[\\w.-]+\\}\\}|(linear|radial)\\(.+\\))$",
       "type": "string"
     },
     "Cue": {
@@ -975,6 +975,10 @@
         "radius": {
           "type": "number"
         },
+        "rotate": {
+          "description": "Rotation in degrees, clockwise, about the box centre (animatable as `rotate`).",
+          "type": "number"
+        },
         "score": {
           "description": "Text only: how the words are performed when revealed by word or typed (src/score.ts). The text stays plain text.",
           "items": {
@@ -1346,6 +1350,9 @@
             "gain": {
               "type": "number"
             },
+            "lp": {
+              "type": "number"
+            },
             "ms": {
               "$ref": "#/definitions/Ms"
             },
@@ -1368,7 +1375,7 @@
           "type": "object"
         }
       ],
-      "description": "A voice, or a voice with `note` (semitones from its base pitch), `gain` (×), `pan` (−1…1), `ms` (length), `wet` (reverb send 0…1), `delay` (ms after the hit)."
+      "description": "`lp`: a low-pass cutoff in Hz (two one-pole stages), for sound that's muffled or far away."
     },
     "Source": {
       "additionalProperties": false,

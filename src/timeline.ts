@@ -46,8 +46,25 @@ const hex = (c: string) => {
   const s = c.length === 4 ? c.replace(/\w/g, (d) => d + d) : c
   return [1, 3, 5, 7].map((i) => (i === 7 && s.length < 9 ? 255 : parseInt(s.slice(i, i + 2), 16)))
 }
+/** A gradient paint: `linear(180deg, #a, #b 40%, #c)` (CSS angles: 0deg points up, 90deg right) or
+ *  `radial(#a, #b)` (from the centre out). Stops without a position are spread evenly. */
+export interface Gradient { kind: 'linear' | 'radial'; angle: number; stops: [string, number][] }
+export function gradient(s: string): Gradient | undefined {
+  const m = /^(linear|radial)\((.*)\)$/.exec(s.trim())
+  if (!m) return undefined
+  const parts = m[2].split(',').map((x) => x.trim())
+  let angle = 180
+  if (m[1] === 'linear' && /deg$/.test(parts[0])) angle = parseFloat(parts.shift()!)
+  const stops = parts.map((x, i): [string, number] => { const [c, at] = x.split(/\s+/); return [c, at ? parseFloat(at) / 100 : parts.length > 1 ? i / (parts.length - 1) : 0] })
+  return { kind: m[1] as Gradient['kind'], angle, stops }
+}
+const gradientString = (g: Gradient) => `${g.kind}(${g.kind === 'linear' ? `${+g.angle.toFixed(2)}deg, ` : ''}${g.stops.map(([c, at]) => `${c} ${+(at * 100).toFixed(2)}%`).join(', ')})`
 export function interpolate(a: Value, b: Value, p: number): Value {
   if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * p
+  // gradients of the same kind and stop count tween stop by stop (angle, colours and positions)
+  const ga = typeof a === 'string' && a[0] !== '#' ? gradient(a) : undefined, gb = typeof b === 'string' && b[0] !== '#' ? gradient(b) : undefined
+  if (ga && gb && ga.kind === gb.kind && ga.stops.length === gb.stops.length)
+    return gradientString({ kind: ga.kind, angle: ga.angle + (gb.angle - ga.angle) * p, stops: ga.stops.map(([c, at], i) => [interpolate(c, gb.stops[i][0], p) as string, at + (gb.stops[i][1] - at) * p]) })
   if (typeof a === 'string' && typeof b === 'string' && a[0] === '#' && b[0] === '#') {
     const A = hex(a), B = hex(b), out = A.map((v, i) => Math.round(v + (B[i] - v) * p).toString(16).padStart(2, '0'))
     return '#' + (a.length === 9 || b.length === 9 ? out : out.slice(0, 3)).join('')

@@ -148,3 +148,45 @@ describe('during 08 (That song)', () => {
     expect(hf(800)).toBeLessThan(hf() * 0.2)
   })
 })
+
+describe('after 09 (One little victory)', () => {
+  it('rotate turns a node about its centre, and animates', () => {
+    const stage = group({ id: 'g' }, rect({ id: 'r', x: 10, y: 10, width: 20, height: 20, fill: '#000' }))
+    const c = film(set('r', 'rotate', 90, { duration: 1000, ease: 'linear' }), stage)
+    expect(evaluate(c, 500).values['r:rotate']).toBeCloseTo(45)
+    expect(renderSVG(c, evaluate(c, 500))).toContain('translate(20 20) rotate(45) translate(-20 -20)')
+  })
+})
+
+describe('after 09, part 2', () => {
+  it('a target may leave out the groups in between, when that is unambiguous', () => {
+    const stage = group({ id: 'g' }, group({ id: 'page' }, group({ id: 'bank' }, rect({ id: 'cafe', x: 0, y: 0, width: 10, height: 10 }))), group({ id: 'other' }, rect({ id: 'cafe', x: 0, y: 0, width: 10, height: 10 })))
+    const c = film(set('page.cafe', 'tx', 5), stage)
+    expect(c.diagnostics.filter((d) => d.level === 'error')).toEqual([])
+    expect(evaluate(c, 10).values['page.bank.cafe:tx']).toBe(5)
+    expect(film(set('cafe', 'tx', 5), stage).diagnostics.map((d) => d.code)).toContain('ambiguous-target')
+  })
+})
+
+describe('during 10 (A little more curious)', () => {
+  it('each letter of a text is addressable as .c{index}, at its place in the line', () => {
+    const c = film(set('clock.c2', 'ty', 10))
+    expect(c.diagnostics.filter((d) => d.level === 'error')).toEqual([])
+    expect(evaluate(c, 10).values['clock.c2:ty']).toBe(10)
+    const svg = renderSVG(c, evaluate(c, 10))
+    expect(svg).toContain('>0</text>')
+    expect(svg).not.toContain('3:01')
+  })
+})
+
+describe('after 10 (A little more curious)', () => {
+  it('fills can be gradients, drawn as SVG gradients, and two alike gradients tween stop by stop', () => {
+    const stage = group({ id: 'g' }, rect({ id: 'sky', x: 0, y: 0, width: 200, height: 120, fill: 'linear(180deg, #000000, #ffffff)' }))
+    const c = film(set('sky', 'fill', 'linear(180deg, #ff0000, #ffffff)', { duration: 1000, ease: 'linear' }), stage)
+    expect(c.diagnostics.filter((d) => d.level === 'error')).toEqual([])
+    expect(evaluate(c, 500).values['sky:fill']).toBe('linear(180deg, #800000 0%, #ffffff 100%)')
+    const svg = renderSVG(c, evaluate(c, 0))
+    expect(svg).toContain('<linearGradient id="gr-sky-f" x1="0.5" y1="0" x2="0.5" y2="1">')
+    expect(svg).toContain('fill="url(#gr-sky-f)"')
+  })
+})

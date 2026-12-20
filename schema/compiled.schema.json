@@ -8,6 +8,9 @@
         "gain": {
           "type": "number"
         },
+        "lp": {
+          "type": "number"
+        },
         "ms": {
           "$ref": "#/definitions/Ms"
         },
@@ -58,8 +61,8 @@
       "type": "object"
     },
     "Color": {
-      "description": "Hex color, 'none', or a parameter placeholder.",
-      "pattern": "^(#[0-9a-fA-F]{3,8}|none|\\{\\{[\\w.-]+\\}\\})$",
+      "description": "Hex color, 'none', a parameter placeholder, or a gradient: `linear(180deg, #a, #b 40%, #c)` / `radial(#a, #b)`.",
+      "pattern": "^(#[0-9a-fA-F]{3,8}|none|\\{\\{[\\w.-]+\\}\\}|(linear|radial)\\(.+\\))$",
       "type": "string"
     },
     "Compiled": {
@@ -562,6 +565,10 @@
           "type": "number"
         },
         "radius": {
+          "type": "number"
+        },
+        "rotate": {
+          "description": "Rotation in degrees, clockwise, about the box centre (animatable as `rotate`).",
           "type": "number"
         },
         "score": {

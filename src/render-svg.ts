@@ -2,6 +2,7 @@
 // same function, so what you preview is byte-for-byte what you export.
 import { alignOffset, breakLines, visibleEnd } from './lines'
 import { pathLength } from './pathlen'
+import { gradient } from './timeline'
 import type { Compiled, Frame, Resolved, Value } from './model'
 
 const n3 = (v: number) => String(Math.round(v * 1000) / 1000)
@@ -74,18 +75,26 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
     }
     const opacity = num(`${n.id}:opacity`, n.opacity ?? 1) * num(`${n.id}:vis`, n.hidden ? 0 : 1)
     if (opacity <= 0.001) return ''
-    const tx = num(`${n.id}:tx`, 0), ty = num(`${n.id}:ty`, 0), s = num(`${n.id}:scale`, 1)
+    const tx = num(`${n.id}:tx`, 0), ty = num(`${n.id}:ty`, 0), s = num(`${n.id}:scale`, 1), rot = num(`${n.id}:rotate`, n.rotate ?? 0)
     if (!top && num(`${n.id}:lift`, 0) > 0.5) { lifted.push([n, inh]); return '' }
-    const here: Inherit = { o: inh.o * opacity, tx: inh.tx + tx, ty: inh.ty + ty, exact: inh.exact !== false && s === 1, screen: inh.screen }
+    const here: Inherit = { o: inh.o * opacity, tx: inh.tx + tx, ty: inh.ty + ty, exact: inh.exact !== false && s === 1 && !rot, screen: inh.screen }
     const { x, y, w, h } = boxAt(n, v)
     const radius = num(`${n.id}:radius`, n.radius ?? 0)
     let tf = ''
     if (tx || ty) tf += `translate(${n3(tx)} ${n3(ty)})`
-    if (s !== 1) tf += ` translate(${n3(x + w / 2)} ${n3(y + h / 2)}) scale(${n3(s)}) translate(${n3(-x - w / 2)} ${n3(-y - h / 2)})`
+    if (s !== 1 || rot) tf += ` translate(${n3(x + w / 2)} ${n3(y + h / 2)})${rot ? ` rotate(${n3(rot)})` : ''}${s !== 1 ? ` scale(${n3(s)})` : ''} translate(${n3(-x - w / 2)} ${n3(-y - h / 2)})`
     const fill = (v[`${n.id}:fill`] as string | undefined) ?? n.fill
     const stroke = (v[`${n.id}:stroke`] as string | undefined) ?? n.stroke
     const sw = num(`${n.id}:strokeWidth`, n.strokeWidth ?? 1)
-    const paint = (dflt: string) => `fill="${at(fill ?? dflt)}"${stroke && stroke !== 'none' ? ` stroke="${at(stroke)}" stroke-width="${n3(sw)}"` : ''}`
+    const grad = (s: string | undefined, which: string) => {
+      const g = s && s[0] !== '#' ? gradient(s) : undefined
+      if (!g) return s
+      const gid = `gr-${n.id}-${which}`, st = g.stops.map(([col, o]) => `<stop offset="${n3(o)}" stop-color="${at(col)}"/>`).join('')
+      const r = (g.angle * Math.PI) / 180, dx = Math.sin(r) / 2, dy = -Math.cos(r) / 2
+      defs.push(g.kind === 'linear' ? `<linearGradient id="${at(gid)}" x1="${n3(0.5 - dx)}" y1="${n3(0.5 - dy)}" x2="${n3(0.5 + dx)}" y2="${n3(0.5 + dy)}">${st}</linearGradient>` : `<radialGradient id="${at(gid)}">${st}</radialGradient>`)
+      return `url(#${gid})`
+    }
+    const paint = (dflt: string) => `fill="${at(grad(fill, 'f') ?? dflt)}"${stroke && stroke !== 'none' ? ` stroke="${at(grad(stroke, 's')!)}" stroke-width="${n3(sw)}"` : ''}`
     let body = ''
     if (n.type === 'rect') {
       let filter = ''

@@ -5,7 +5,8 @@ import type { Param } from './params'
 import type { Direction } from './direction'
 
 export type Ms = number
-/** Hex color, 'none', or a parameter placeholder. @pattern ^(#[0-9a-fA-F]{3,8}|none|\{\{[\w.-]+\}\})$ */
+/** Hex color, 'none', a parameter placeholder, or a gradient: `linear(180deg, #a, #b 40%, #c)` / `radial(#a, #b)`.
+ *  @pattern ^(#[0-9a-fA-F]{3,8}|none|\{\{[\w.-]+\}\}|(linear|radial)\(.+\))$ */
 export type Color = string
 export type Pad = number | [number, number, number, number] // top right bottom left
 
@@ -45,6 +46,8 @@ export interface Node {
   trim?: number
   /** Gaussian blur of the node and its subtree, in px (standard deviation). Animate with `set(t, 'blur', v)`; states can change it. */
   blur?: number
+  /** Rotation in degrees, clockwise, about the box centre (animatable as `rotate`). */
+  rotate?: number
   /** Laid out (so it has a box) but takes no space and is not drawn. States toggle it. */
   hidden?: boolean
   /** Stable identity of a list item (a row's record id or content). `morph` between two trees with keyed items

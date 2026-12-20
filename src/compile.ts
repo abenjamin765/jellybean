@@ -30,7 +30,7 @@ const rng = (seed: number) => () => {
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 const BOX = { bx: 'x', by: 'y', bw: 'w', bh: 'h' } as const
 /** What `set` can drive. Box props also take their authoring names (x, y, width, height). */
-const NODE_PROPS = ['opacity', 'scale', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'trim', 'order', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift']
+const NODE_PROPS = ['opacity', 'scale', 'rotate', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'trim', 'order', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift']
 const CAMERA_PROPS = ['cx', 'cy', 'zoom', 'yaw', 'pitch']
 const CURSOR_PROPS = ['x', 'y', 'opacity', 'shape', 'press', 'pulse']
 const SET_ALIAS: Record<string, string> = { x: 'bx', y: 'by', width: 'bw', height: 'bh' }
@@ -79,6 +79,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const n = nodes.get(id)!
     if (prop === 'opacity') return n.opacity ?? 1
     if (prop === 'scale') return 1
+    if (prop === 'rotate') return n.rotate ?? 0
     if (prop === 'chars') return n.graphemes?.length ?? 0
     if (prop === 'fill') return n.fill ?? 'none'
     if (prop === 'stroke') return n.stroke ?? 'none'
@@ -338,12 +339,14 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const target = (id: string, path: string): Resolved | undefined => {
     const exact = nodes.get(id)
     if (exact) return exact
-    const tok = /^(.+)\.(w\d+(?:_2)?)$/.exec(id) // a word of a text node, addressable before any reveal splits it
+    const tok = /^(.+)\.(w\d+(?:_2)?|c\d+)$/.exec(id) // a word (w3) or a letter (c3) of a text node, addressable before any reveal splits it
     if (tok) {
       const base = nodes.get(tok[1]) ?? [...nodes.entries()].find(([k]) => k.endsWith(`.${tok[1]}`))?.[1]
-      if (base?.type === 'text' && base.graphemes) { splitWords(base); const w = nodes.get(`${base.id}.${tok[2]}`); if (w) return w }
+      if (base?.type === 'text' && base.graphemes) { splitWords(base, tok[2][0] === 'c'); const w = nodes.get(`${base.id}.${tok[2]}`); if (w) return w }
     }
-    const hits = [...nodes.keys()].filter((k) => k.endsWith(`.${id}`))
+    let hits = [...nodes.keys()].filter((k) => k.endsWith(`.${id}`))
+    // …or with groups in between left out ('page.cafe' for 'world.page.bank.cafe'): the parts in order, the last one last
+    if (!hits.length) { const want = id.split('.'); hits = [...nodes.keys()].filter((k) => { const ks = k.split('.'); if (ks[ks.length - 1] !== want[want.length - 1]) return false; let j = 0; for (const p of ks) if (p === want[j]) j++; return j === want.length }) }
     if (hits.length === 1) return nodes.get(hits[0])
     if (hits.length > 1) err('ambiguous-target', `"${id}" matches ${hits.join(', ')}`, path)
     else if (id === src.stage.id) err('missing-target', `"${id}" is the root of the stage: target its children, or wrap them in a group of their own`, path)
@@ -370,7 +373,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
 
   /** Split a text node into per-word text children so each word can carry its own tracks. */
   const wordOf = new Map<string, number>() // word part id → word index
-  const splitWords = (node: Resolved) => {
+  const splitWords = (node: Resolved, letters = false) => {
     if (node.type !== 'text' || !node.graphemes) return node.children
     const gs = node.graphemes, adv = node.advances!
     const words: Resolved[] = []
@@ -386,16 +389,16 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     while (i < gs.length) {
       if (gs[i] === ' ' || gs[i] === '\n') { i++; continue }
       let j = i
-      while (j < gs.length && gs[j] !== ' ' && gs[j] !== '\n' && (j === i || lineOf(j) === lineOf(i))) j++
+      while (j < gs.length && gs[j] !== ' ' && gs[j] !== '\n' && (j === i || lineOf(j) === lineOf(i)) && !(letters && j > i)) j++
       const wg = gs.slice(i, j), k = lineOf(i)
       const wi = spans.findIndex(([s0, e0]) => i >= s0 && i < e0)
       const w: Resolved = {
-        id: `${node.id}.w${wi}${i > spans[wi][0] ? '_2' : ''}`, type: 'text', text: wg.join(''), font: node.font, fill: node.fill,
+        id: letters ? `${node.id}.c${i}` : `${node.id}.w${wi}${i > spans[wi][0] ? '_2' : ''}`, type: 'text', text: wg.join(''), font: node.font, fill: node.fill,
         box: { x: node.box.x + lineX(k) + adv[i], y: node.box.y + k * lh, w: adv[j] - adv[i], h: lh }, baseline: r3(node.baseline! + k * lh),
         graphemes: wg, advances: adv.slice(i, j + 1).map((a) => r3(a - adv[i])), children: [],
       }
       words.push(w)
-      wordOf.set(w.id, wi)
+      if (!letters) wordOf.set(w.id, wi)
       nodes.set(w.id, w)
       i = j
     }

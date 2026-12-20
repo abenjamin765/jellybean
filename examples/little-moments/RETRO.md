@@ -302,3 +302,55 @@ check pops in, the first label turns green, and the camera breathes out to show 
   out in user space, like CSS, so trimming doesn't shift them.
 
 **Still open:** an error for duplicate keys; a warning when a cue animates a morph's source while the morph runs.
+
+## 12 · The little heart (photo sharing)
+
+**What it is.** 12.9 s, rendered in depth. An invented post (a lemon tree in a blue courtyard, drawn with
+gradients) in a feed. A fingertip double-taps; a white heart pops out of the picture. Then it lifts off the photo
+and the camera swings around it: it is an object, with a shaded edge, casting a shadow onto the photo. The camera
+follows it home as it shrinks, flattens and turns red on a falling arpeggio, and it lands in the like button,
+which fills red with a bounce while the count ticks from 1,204 to 1,205.
+
+**Hard or missing**
+- **No extrusion.** The heart's thickness is eight copies of its outline stacked 5 units apart in depth, shaded
+  from white to lilac. It reads as solid from the side, but each slice casts its own shadow, so the shadow on the
+  photo has faint rings. A real extrude (an outline with a depth) would be one layer with one shadow.
+- **Depth had no stills.** Checking one depth frame meant rendering a film. For this film I rendered a 2 fps depth
+  preview (26 frames, 40 s) to judge the camera, which worked, but it's a workaround. Fixed below.
+- **Orbit moves what you're looking at.** With the camera swung 30°, the raised heart slides off the frame centre
+  (by its height times the sine of the angle). I offset the camera target by hand; the camera can't yet aim at a
+  point that's raised.
+- **Path sizes are fixed by their `d`.** The heart had to be written out at 240 px (I scaled the path numbers in
+  the film); `width`/`height` on a path don't scale its drawing.
+
+**Engine changes (after the last film)**
+- **`--png` with `--depth`** renders stills from the depth renderer (one page, about 30 s including start-up).
+- **Duplicate keys are an error** in a morph (from film 11).
+
+## The series
+
+Twelve films, 12.6–14.4 s each, all with invented content and synthesized sound, about 2 minutes 40 seconds in all. Three used
+the depth renderer (02, 06 and 12). Engine tests grew from 195 to 219.
+
+**What the engine gained, in the order the films asked for it**
+- Picture: blur (01), text that changes (01), path trim (02), draw order (03), named multiplayer cursors (04),
+  off-frame culling and geometric zoom (05), `camera.fit` cover (06), interruptible moves (07), rotation (09),
+  letters as targets (10), gradients (10), animatable shadows (11), huge rects trimmed to the frame (11).
+- Sound: the keys voice (01), low-pass for distant sound (08), sounds on cursor actions (08).
+- Authoring: parallel `at()` (01), `set` validates its property (01), camera hand-off (03), clear errors for the
+  stage root and unknown cursors, targets with groups left out (09), duplicate-key errors (11).
+- Rendering: correct alpha in depth (02), the resvg panic found and fixed (11; worked around since 02), depth
+  stills (12).
+
+**What kept coming up**
+- **Missing paint** was the commonest gap: blur, gradients, shadows, rotation. Each was faked first (rings of
+  discs, banded blurs, a second card) and each fake cost more time than the real feature took to add.
+- **Silent no-ops were the costliest bugs.** `set` on an unknown property, `text` that was ignored, duplicate keys:
+  each produced a wrong film with no message. Turning them into errors helped more than any new feature.
+- **Morphs are the engine's best tool**, used in 07, 09 and 11 for "the others make room". The rough edges are
+  around them: global keys, and the fact that the destination is what's drawn in flight.
+- **Time is written by hand.** Every film is a cue sheet in absolute milliseconds plus beat maths for the music.
+  A shared beat grid for picture and sound is the biggest remaining authoring gap.
+
+**Still open:** a beat grid; blend modes; extrusion; centre-anchored resizes; a warning for animating a morph's
+source; a camera that can aim at a raised point; per-cursor eases; named cursors in the depth HUD.

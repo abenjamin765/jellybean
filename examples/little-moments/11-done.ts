@@ -53,7 +53,7 @@ const PICK = 1900, MOVE = 2300, TRAVEL = 2200, LAND = MOVE + TRAVEL
 const lift = (id: string, on: boolean, ms: number) => parallel(...(on ? [set(id, 'lift', 1)] : []),
   set(id, 'scale', on ? 1.04 : 1, { duration: ms, ease: 'out' }), set(id, 'rotate', on ? 3.5 : 0, { duration: ms, ease: 'out' }),
   set(id, 'shadowY', on ? 22 : 1, { duration: ms, ease: 'out' }), set(id, 'shadowBlur', on ? 34 : 3, { duration: ms, ease: 'out' }), set(id, 'shadowOpacity', on ? 0.3 : 0.16, { duration: ms, ease: 'out' }))
-const travel = [0.45, 0, 0.25, 1] as const
+const travel: [number, number, number, number] = [0.45, 0, 0.25, 1]
 const picture = parallel(
   cursor.hide({ duration: 0 }),
   set('camera', 'zoom', Z), set('camera', 'cx', DOING_X), set('camera', 'cy', CAM_Y),

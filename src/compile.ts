@@ -284,7 +284,9 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const t1 = t + d
     const pairKeys = (root: Resolved) => {
       const out = new Map<string, Resolved>(), keyOf = new Map<string, string>()
-      const walk = (n: Resolved, k: string) => { out.set(k, n); keyOf.set(n.id, k); for (const c of n.children) walk(c, c.key !== undefined ? `#${c.key}` : `${k}/${c.id.slice(n.id.length + 1)}`) }
+      const walk = (n: Resolved, k: string) => {
+        if (out.has(k)) err('duplicate-key', `key "${k.slice(1)}" is used twice in ${root.id} (${out.get(k)!.id} and ${n.id}): keys pair items across the whole morph, so each must be unique`, path)
+        out.set(k, n); keyOf.set(n.id, k); for (const c of n.children) walk(c, c.key !== undefined ? `#${c.key}` : `${k}/${c.id.slice(n.id.length + 1)}`) }
       walk(root, '')
       return { out, keyOf }
     }

@@ -1,7 +1,7 @@
 // ui-motion CLI.
 //   tsx src/cli.ts <production.ts|production.json> [--out dir] [--png ms[,ms…]] [--params file.json|{json}] [--direction name] [--layout name] [--svg ms,…] [--mp4 [--depth]] [--webm] [--mov] [--webp] [--gif] [--publish] [--title t] [--sheet cues|N] [--width px] [--inspect ms] [--fps n] [--workers n]
 // Writes <out>/production.json (compiled, data-only), poster.png, frame-<ms>.png|.svg, video.mp4|.webm|.mov|.webp|.gif (webm, mov, webp, png keep alpha when background is 'none').
-// --depth renders the MP4 with the WebGL depth renderer (z, camera.orbit; headless Chromium + SwiftShader).
+// --depth renders the MP4 with the WebGL depth renderer (z, camera.orbit; headless Chromium + SwiftShader); with --png, depth stills.
 // --width re-renders PNG/MP4/WebP/GIF frames at that width (same aspect); --fps defaults to the production's (GIF: 25).
 // Prints machine-readable JSON (diagnostics, timings) to stdout; exits 1 on compile errors.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -54,11 +54,15 @@ writeFileSync(`${out}/production.json`, JSON.stringify(c))
 writeFileSync(`${out}/poster.png`, renderPNG(c, c.poster, baseDir))
 report.files = [`${out}/production.json`, `${out}/poster.png`]
 
-for (const ms of (flag('png') ?? '').split(',').filter(Boolean).map(Number)) {
+// --png with --depth: stills from the WebGL depth renderer (one headless page, so a still costs a frame, not a film)
+const pngs = (flag('png') ?? '').split(',').filter(Boolean).map(Number)
+const depthStills = pngs.length && args.includes('--depth') ? await (await import('./depth-export')).openDepth(c, baseDir) : undefined
+for (const ms of pngs) {
   const f = `${out}/frame-${ms}.png`
-  writeFileSync(f, renderPNG(c, ms, baseDir, width))
+  writeFileSync(f, depthStills ? await depthStills.png(ms) : renderPNG(c, ms, baseDir, width))
   ;(report.files as string[]).push(f)
 }
+await depthStills?.close()
 for (const ms of (flag('svg') ?? '').split(',').filter(Boolean).map(Number)) {
   const f = `${out}/frame-${ms}.svg`
   writeFileSync(f, renderStandaloneSVG(c, ms, baseDir))

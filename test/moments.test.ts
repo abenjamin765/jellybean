@@ -209,3 +209,12 @@ describe('after 11 (Done)', () => {
     expect(svg).toContain('x1="-5000" y1="60" x2="5200" y2="60"')
   })
 })
+
+describe('after 11, part 2', () => {
+  it('a key used twice in a morph is an error', async () => {
+    const { column, morph } = await import('../src/author')
+    const side = (id: string) => column({ id, x: 0, y: 0, ...(id === 'b' ? { hidden: true } : {}) }, column({ key: 'one' }, rect({ key: 'title', width: 10, height: 10 })), column({ key: 'two' }, rect({ key: 'title', width: 10, height: 10 })))
+    const c = film(morph('a', 'b'), group({ id: 'g' }, side('a'), side('b')))
+    expect(c.diagnostics.map((d) => d.code)).toContain('duplicate-key')
+  })
+})

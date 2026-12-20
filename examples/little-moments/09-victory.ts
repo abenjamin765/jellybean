@@ -32,7 +32,7 @@ const check = row({ id: 'check', kind: 'rect', x: 360, y: 860, width: 1200, heig
   text({ id: 'label', text: 'CHECK', font: { size: 32, weight: 700, letterSpacing: 2 }, fill: C.muted }))
 // the "Correct!" sheet rises from below the check button
 const SHEET_Y = 730
-const sheet = group({ id: 'sheet', ty: 0 },
+const sheet = group({ id: 'sheet' },
   rect({ x: 0, y: SHEET_Y, width: W, height: H - SHEET_Y + 40, fill: C.mint }),
   rect({ id: 'badge', x: 360, y: SHEET_Y + 48, width: 76, height: 76, radius: 38, fill: C.teal },
     path({ x: 18, y: 22, width: 40, height: 32, d: 'M4 16L15 27L36 5', stroke: '#ffffff', strokeWidth: 7 })),
@@ -51,7 +51,7 @@ const confetti = CONF.map((c) => rect({ id: c.id, x: BX - c.w / 2, y: BY - c.h /
 const stage = group({ id: 'stage' }, group({ id: 'world' }, spread, progress, page(false), page(true), group({ id: 'party' }, ...confetti), sheet, check), signature(C.ink))
 
 const PICK = 2400, GO = 3900, LAND = 4600, TAP = 5900, YES = 6500
-const bounce = [0.2, 1.5, 0.4, 1] as const
+const bounce: [number, number, number, number] = [0.2, 1.5, 0.4, 1]
 const picture = parallel(
   cursor.hide({ duration: 0 }), cursor.shape('touch'),
   set('world', 'opacity', 0), at(0, set('world', 'opacity', 1, { duration: 600, ease: 'out' })),

@@ -122,7 +122,9 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
   const py = (num('cursor:y', c.cursor.start[1]) - cy) * z + H / 2
   const k = (H / 720) * 1.25 * (1 - 0.12 * num('cursor:press', 0))
   const cursorOpacity = num('cursor:opacity', 1)
-  const cursor = cursorOpacity > 0.001
+  // a cursor wholly outside the frame is not drawn: resvg panics on an opacity layer with nothing on canvas
+  const inFrame = px + 40 * k > 0 && py + 40 * k > 0 && px < W && py < H
+  const cursor = cursorOpacity > 0.001 && inFrame
     ? `<g id="cursor" transform="translate(${n3(px)} ${n3(py)}) scale(${n3(k)})"${cursorOpacity < 1 ? ` opacity="${n3(cursorOpacity)}"` : ''}><path d="${CURSOR}" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>`
     : ''
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${cursor}</svg>`

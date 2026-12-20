@@ -1,9 +1,10 @@
 // <ui-production src="production.json" autoplay loop assets="/">: a framework-free web player.
 // scroll (or scroll="#selector"): time follows the page's scroll instead of the clock.
+// data-param-<name>="…" / player.set({ name }): re-bind exposed parameters live (compiler.js loads on first use).
 // The clock only drives `t`; every frame is evaluate(t) → renderSVG, the same path as export.
 import { evaluate } from './timeline'
 import { renderSVG } from './render-svg'
-import type { Compiled } from './model'
+import type { Compiled, Source, Value } from './model'
 
 const css = `
 [hidden] { display: none !important }
@@ -15,6 +16,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #6d5dfc; outline-
 input { flex: 1; accent-color: #6d5dfc }
 .time { font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; color: #5b5f73 }`
 const ICON = { play: '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>', pause: '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5h3v11H3zM8 1.5h3v11H8z" fill="currentColor"/></svg>' }
+type Live = { recompile: (s: Source, p: Record<string, Value>, f: Record<string, Uint8Array>) => Compiled; source: Source; fonts: Record<string, Uint8Array> }
 const fmt = (ms: number) => `${(ms / 1000).toFixed(2)}s`
 const loadedFonts = new Set<string>()
 
@@ -33,6 +35,12 @@ export class UIProduction extends HTMLElement {
   #reduced = matchMedia('(prefers-reduced-motion: reduce)')
   #scroll: { start: number; end: number } | { target: Element } | null = null
   #scrollRaf = 0
+  #params: Record<string, Value> = {}
+  #live?: Promise<Live>
+  #queued?: Promise<number>
+  #attrs = new MutationObserver(() => this.#dataParams())
+  /** How long the last set() took to recompile, in ms. */
+  lastCompileMs = 0
 
   connectedCallback() {
     this.#root.innerHTML = `<style>${css}</style><div class="view" role="img"></div><div class="bar" part="controls">
@@ -49,6 +57,7 @@ export class UIProduction extends HTMLElement {
     this.addEventListener('keydown', this.#key)
     if (this.getAttribute('src')) this.#load()
     this.#scrollAttr()
+    this.#attrs.observe(this, { attributes: true })
   }
 
   disconnectedCallback() {
@@ -56,6 +65,56 @@ export class UIProduction extends HTMLElement {
     this.#playing = false
     this.removeEventListener('keydown', this.#key)
     this.scrollRange = null
+    this.#attrs.disconnect()
+  }
+
+  /**
+   * Re-bind the production's exposed parameters (`{ accent: '#e5484d', productName: 'Orbit' }`) and recompile in
+   * the browser: the same compile as the CLI, so a longer name re-measures and re-lays-out. The compiler
+   * (compiler.js beside the assets, or the `compiler` attribute) and the source (source.json beside `src`, or the
+   * `source` attribute) load on the first call. Keeps the current time. Resolves to the compile time in ms.
+   */
+  set(values: Record<string, Value>): Promise<number> {
+    Object.assign(this.#params, values)
+    // calls made while one compiles collapse into one more compile with everything set so far
+    return (this.#queued ??= (async () => {
+      const live = await (this.#live ??= this.#loadLive())
+      this.#queued = undefined
+      const t0 = performance.now()
+      const c = live.recompile(live.source, this.#params, live.fonts)
+      this.lastCompileMs = performance.now() - t0
+      const errors = c.diagnostics.filter((d) => d.level === 'error')
+      if (errors.length) { console.warn('ui-production: set()', errors.map((d) => d.message).join('; ')); return this.lastCompileMs }
+      const t = this.#t
+      this.#c = c
+      this.#scrub.max = String(c.duration)
+      this.seek(this.#scroll ? this.scrollProgress * c.duration : t)
+      this.dispatchEvent(new Event('paramschange'))
+      return this.lastCompileMs
+    })())
+  }
+
+  async #loadLive(): Promise<Live> {
+    const base = new URL(this.getAttribute('assets') ?? './', document.baseURI)
+    const src = new URL(this.getAttribute('src')!, document.baseURI)
+    const sourceUrl = new URL(this.getAttribute('source') ?? src.pathname.replace(/[^/]*$/, 'source.json'), src)
+    const [mod, source] = await Promise.all([
+      import(/* @vite-ignore */ new URL(this.getAttribute('compiler') ?? 'compiler.js', base).href),
+      fetch(sourceUrl).then((r) => r.json() as Promise<Source>),
+    ])
+    const fonts = Object.fromEntries(await Promise.all(source.fonts.map(async (f) => [f.src, new Uint8Array(await (await fetch(new URL(f.src, base))).arrayBuffer())])))
+    return { recompile: mod.recompile, source, fonts }
+  }
+
+  /** data-param-product-name="Orbit" → set({ productName: 'Orbit' }); numbers for number parameters. */
+  #dataParams() {
+    const values: Record<string, Value> = {}
+    for (const [k, v] of Object.entries(this.dataset)) {
+      if (!k.startsWith('param') || k.length < 6 || v === undefined) continue
+      const name = k[5].toLowerCase() + k.slice(6)
+      if (this.#params[name] !== v && String(this.#params[name]) !== v) values[name] = v !== '' && !isNaN(+v) && !v.startsWith('#') ? +v : v
+    }
+    if (Object.keys(values).length && this.#c) this.set(values)
   }
 
   attributeChangedCallback(name: string, old: string | null, now: string | null) {
@@ -112,6 +171,7 @@ export class UIProduction extends HTMLElement {
     this.seek(autoplay ? 0 : c.poster)
     if (autoplay) this.play()
     this.#follow()
+    this.#dataParams()
     this.dispatchEvent(new Event('load'))
   }
   get production(): Compiled | null { return this.#c }

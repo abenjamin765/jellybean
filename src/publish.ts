@@ -13,6 +13,15 @@ export async function playerBundle(): Promise<string> {
   return out[0].output[0].code
 }
 
+/** The browser compiler (ES module) the player loads on its first set(): compile + fontkit, no file system. */
+export async function compilerBundle(): Promise<string> {
+  const { build } = await import('vite')
+  const stub = new URL('./stub-node.ts', import.meta.url).pathname
+  const out = (await build({ logLevel: 'silent', configFile: false, resolve: { alias: { 'node:fs': stub, 'node:path': stub, fs: stub, path: stub } }, define: { 'process.env.NODE_ENV': '"production"' },
+    build: { write: false, minify: true, lib: { entry: new URL('./live.ts', import.meta.url).pathname, formats: ['es'] }, rollupOptions: { output: { codeSplitting: false } as object } } })) as { output: { code: string }[] }[]
+  return out[0].output[0].code
+}
+
 export async function publish(c: Compiled, out: string, baseDir: string, o: { title: string; description: string }) {
   writeFileSync(join(out, 'player.js'), await playerBundle())
   for (const src of [...c.fonts.map((f) => f.src), ...(c.images ?? [])]) { // same relative paths as in the production, so `assets="./"` resolves them

@@ -22,8 +22,9 @@ export interface Measurer {
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
 export const graphemes = (s: string) => Array.from(segmenter.segment(s), (g) => g.segment)
 
-export function createMeasurer(fonts: Font[], baseDir: string): Measurer {
-  const loaded = fonts.map((f) => ({ ...f, face: fontkit.create(readFileSync(resolve(baseDir, f.src))) as fontkit.Font }))
+/** `read` supplies a font file's bytes by its `src` (the browser compiler passes fetched fonts). */
+export function createMeasurer(fonts: Font[], baseDir: string, read: (src: string) => Uint8Array = (src) => readFileSync(resolve(baseDir, src))): Measurer {
+  const loaded = fonts.map((f) => ({ ...f, face: fontkit.create(read(f.src) as Buffer) as fontkit.Font }))
   /** Like CSS font matching: the declared family, the requested style if there is one (else normal), the closest weight. */
   const file = (spec: FontSpec) => {
     const family = spec.family ?? loaded[0]?.family

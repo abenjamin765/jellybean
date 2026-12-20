@@ -10,6 +10,7 @@ import { evaluate } from './timeline'
 import { renderSVG } from './render-svg'
 import { createMeasurer, type Measurer } from './text'
 import type { Compiled } from './model'
+import { assetPath } from './asset'
 
 // resvg matches fonts by the family name inside each file, not by the production's declared family (which the
 // browser player uses via FontFace). So each text run is renamed to the file our measurer resolved it to:
@@ -20,7 +21,7 @@ const measurerOf = (c: Compiled, baseDir: string) => { let m = measurers.get(c);
 const uris = new Map<string, string>()
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
 const dataUri = (baseDir: string) => (src: string) => {
-  const file = resolve(baseDir, src)
+  const file = assetPath(baseDir, src)
   let u = uris.get(file)
   if (!u) uris.set(file, (u = `data:${MIME[src.split('.').pop()!.toLowerCase()]};base64,${readFileSync(file).toString('base64')}`))
   return u
@@ -32,7 +33,7 @@ export function exportSVG(c: Compiled, t: number, baseDir: string) {
   return renderSVG(c, evaluate(c, t), { href: dataUri(baseDir) }).replace(RUN, (all, family, size, weight, italic) =>
     all.replace(`font-family="${family}"`, `font-family="${m.fileFamily({ family: unesc(family), size: +size, weight: +weight, style: italic ? 'italic' : 'normal' }).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`))
 }
-const resvgOpts = (c: Compiled, baseDir: string, width?: number) => ({ font: { fontFiles: c.fonts.map((f) => resolve(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0] ? measurerOf(c, baseDir).fileFamily({ ...c.fonts[0], size: 16 }) : undefined }, fitTo: width ? { mode: 'width' as const, value: width } : { mode: 'original' as const } })
+const resvgOpts = (c: Compiled, baseDir: string, width?: number) => ({ font: { fontFiles: c.fonts.map((f) => assetPath(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0] ? measurerOf(c, baseDir).fileFamily({ ...c.fonts[0], size: 16 }) : undefined }, fitTo: width ? { mode: 'width' as const, value: width } : { mode: 'original' as const } })
 const rasterize = (c: Compiled, svg: string, baseDir: string, width?: number) => new Resvg(svg, resvgOpts(c, baseDir, width)).render()
 
 /** Frames from 0 through `duration`; a loop leaves out a frame at `duration` (it is frame 0 again). */

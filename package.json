@@ -1,10 +1,62 @@
 {
-  "name": "ui-motion",
-  "version": "0.0.1",
-  "private": true,
-  "license": "MIT",
+  "name": "shapes-jellybean",
+  "version": "0.1.0",
+  "description": "Describe an interface and what happens to it; get a deterministic film that plays in the browser and exports to MP4, WebP, GIF, PNG, SVG and a web page.",
   "type": "module",
-  "description": "UI storytelling: props, stages, actors, cameras and semantic scripts compiled to a deterministic timeline.",
+  "license": "MIT",
+  "homepage": "https://shapeslab.dev/jellybean/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abenjamin765/jellybean.git"
+  },
+  "bugs": {
+    "url": "https://github.com/abenjamin765/jellybean/issues"
+  },
+  "keywords": [
+    "animation",
+    "video",
+    "ui",
+    "motion",
+    "product-video",
+    "svg",
+    "mp4"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./props": {
+      "types": "./dist/props.d.ts",
+      "import": "./dist/props.js"
+    },
+    "./export": {
+      "types": "./dist/export.d.ts",
+      "import": "./dist/export.js"
+    },
+    "./publish": {
+      "types": "./dist/publish.d.ts",
+      "import": "./dist/publish.js"
+    },
+    "./player.js": "./dist/player.js",
+    "./package.json": "./package.json",
+    "./compiler.js": "./dist/compiler.js"
+  },
+  "bin": {
+    "jellybean": "dist/cli.js",
+    "jellybean-capture": "dist/capture.js",
+    "jellybean-generate": "dist/generate.js"
+  },
+  "files": [
+    "dist",
+    "assets/fonts",
+    "schema",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
@@ -14,21 +66,33 @@
     "schema": "ts-json-schema-generator --path src/model.ts --type Source --tsconfig tsconfig.json --no-type-check -o schema/source.schema.json && ts-json-schema-generator --path src/model.ts --type Compiled --tsconfig tsconfig.json --no-type-check -o schema/compiled.schema.json",
     "rehearse": "node scripts/dev.mjs '/inspector.html?src=/out/follow/production.json'",
     "capture": "tsx src/capture.ts",
-    "generate": "tsx src/generate.ts"
+    "generate": "tsx src/generate.ts",
+    "build": "tsx scripts/build-package.mjs",
+    "prepack": "tsx scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "ajv": "^8.20.0",
+    "fontkit": "^3.1.1",
+    "sharp": "^0.35.6"
+  },
+  "peerDependencies": {
+    "playwright": "1.64.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
     "@types/react": "^18.3.33",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.3.1",
-    "ajv": "^8.20.0",
-    "fontkit": "^3.1.1",
     "lucide-react": "0.468.0",
     "playwright": "1.64.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "sharp": "^0.35.6",
     "ts-json-schema-generator": "^3.0.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

@@ -33,6 +33,12 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
 
 ## Completed
 
+- **Embed anywhere (branch `embed`).** Tests: `test/transparent.test.ts`, `test/loop.test.ts`, `test/embed.test.ts` (Chromium). Demos: `examples/embed/`.
+  - Transparent output: `background: 'none'`; `--webm` (VP9 alpha) and `--mov` (ProRes 4444). Alpha checked by decoding each format.
+  - Seamless loops: `loop: true` and the `landing` direction; values ease back to frame 0, exports drop the repeated frame, `loop-seam` warns.
+  - Scroll-driven playback: `scroll` / `scroll="#el"` / `scrollRange`; reduced motion keeps the poster.
+  - Live parameters: `player.set()` and `data-param-*`, compiled in the page by a lazily loaded compiler.js (180 KB gz). First call 220 ms, then ~10 ms per change. player.js 5.1 → 6.0 KB gz.
+  - `--publish` shows all of it.
 - **Clio prop library (branch `product-capture`, local only).**
   - Clio ran from Aaron's checkout on :8797 with `CLIO_DB=memory`: in-memory database, stand-in signing, no mail, no source or git changes. I stopped the server afterwards.
   - A fictional studio was seeded through Clio's own API: 5 shoots, 4 issued agreements, 3 issued invoices, a client portal with a portrait plan of 8 people, and a gallery of generated images.

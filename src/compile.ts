@@ -40,6 +40,10 @@ export interface CompileOptions {
   layout?: string
 }
 
+/** How long a looping production takes to ease back to its first frame. */
+const LOOP_RETURN = 700
+const HEX = /^#[0-9a-fA-F]{3,8}$/
+
 export function compile(source: Source, opts: CompileOptions): Compiled {
   const bound = bind(source, opts.params)
   const diagnostics: Diagnostic[] = bound.diagnostics
@@ -592,11 +596,25 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     })
   }
 
-  const duration = Math.round(end + (src.tail ?? 1200))
+  let duration = Math.round(end + (src.tail ?? 1200))
+  // Seamless loop: after the tail, every value that moved eases back to its value at 0, so the frame at
+  // `duration` is frame 0. A value that can't be eased (text, 'none' paint) snaps back at the end: reported.
+  const loop = src.loop ?? dir?.loop
+  if (loop) {
+    const t0 = duration, d = LOOP_RETURN
+    for (const [key, tr] of Object.entries(tracks)) {
+      const a = sample(tr, 0), b = tr.segments.length ? tr.segments[tr.segments.length - 1].to : tr.base
+      if (a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-3)) continue
+      const eases = (typeof a === 'number' && typeof b === 'number') || (typeof a === 'string' && typeof b === 'string' && HEX.test(a) && HEX.test(b))
+      if (!eases) diagnostics.push({ level: 'warning', code: 'loop-seam', message: `${key} can't ease from ${JSON.stringify(b)} back to ${JSON.stringify(a)}: it snaps at the loop point`, path: key })
+      tr.segments.push({ t0, t1: t0 + d, from: b, to: a, ease: eases ? 'inOut' : 'step', cue: 'loop' })
+    }
+    duration = t0 + d
+  }
   const images = [...new Set([...nodes.values()].flatMap((n) => (n.type === 'image' && n.src && IMAGE_SRC.test(n.src) ? [n.src] : [])))]
   for (const im of images) if (!existsSync(resolve(opts.baseDir, im))) diagnostics.push({ level: 'warning', code: 'missing-image', message: `image "${im}" not found in ${opts.baseDir}`, path: im })
   return {
-    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(opts.layout && { layout: opts.layout }), ...(dir && { direction: dir }),
+    version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(opts.layout && { layout: opts.layout }), ...(dir && { direction: dir }), ...(loop && { loop: true as const }),
     poster: src.poster ?? Math.round(end), scene, cursor: { start }, tracks, cues, diagnostics,
   }
 }

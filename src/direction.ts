@@ -20,6 +20,8 @@ export interface Direction {
   zoom?: number
   /** Default amounts for text score cues (hold, rest, rush, stress) and optional punctuation pauses. */
   prosody?: Prosody
+  /** Loop seamlessly (see Source.loop). */
+  loop?: boolean
 }
 
 export const DIRECTIONS = {
@@ -27,6 +29,8 @@ export const DIRECTIONS = {
   commercial: { name: 'commercial', tempo: 0.8, ease: 'house', reveal: { from: 'scale', stagger: 55 }, hold: 0, zoom: 1.15, prosody: { hold: 300, rest: 220, rush: 0.45, stress: 1.4 } },
   /** Paced for learning: slower, soft eases, fades, and a beat after every action. */
   tutorial: { name: 'tutorial', tempo: 1.3, ease: 'inOut', reveal: { from: 'fade', stagger: 110 }, hold: 450, zoom: 1, prosody: { hold: 520, rest: 360, rush: 0.6, stress: 1.7 } },
+  /** For a landing page hero: restrained motion (fades, soft eases, small staggers), tight framing, a seamless loop. */
+  landing: { name: 'landing', tempo: 1.1, ease: 'inOut', reveal: { from: 'fade', stagger: 70 }, hold: 250, zoom: 0.8, loop: true, prosody: { hold: 420, rest: 300, rush: 0.6, stress: 1.3 } },
 } satisfies Record<string, Direction>
 
 export const resolveDirection = (d: Direction | string | undefined): Direction | undefined => {

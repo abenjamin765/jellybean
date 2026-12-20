@@ -179,6 +179,8 @@ export interface Source {
   script: Cue
   /** Time after the last cue before the production ends. */
   tail?: Ms
+  /** Loop seamlessly: after the tail, every animated value eases back to where it started, so the end is the start. */
+  loop?: boolean
   poster?: Ms
   /** Exposed parameters: each `{{name}}` in the source is bound from these (or values passed to compile). */
   /** Alternate layouts by name (compile with `layout: 'portrait'`, CLI `--layout portrait`). */
@@ -200,6 +202,8 @@ export interface Compiled {
   fonts: Font[]
   /** The layout variant this was compiled with, if any. */
   layout?: string
+  /** Seamless loop: the state at `duration` is the state at 0 (players loop it; exports leave out the repeated frame). */
+  loop?: true
   /** Every image `src` in the scene (for publishing and preloading). */
   images?: string[]
   poster: Ms

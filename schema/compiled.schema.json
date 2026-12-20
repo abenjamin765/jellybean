@@ -93,6 +93,11 @@
           "description": "The layout variant this was compiled with, if any.",
           "type": "string"
         },
+        "loop": {
+          "const": true,
+          "description": "Seamless loop: the state at `duration` is the state at 0 (players loop it; exports leave out the repeated frame).",
+          "type": "boolean"
+        },
         "poster": {
           "$ref": "#/definitions/Ms"
         },
@@ -198,6 +203,10 @@
         "hold": {
           "$ref": "#/definitions/Ms",
           "description": "Extra stillness after each click, state change, drag and typed run, so a viewer can read the result."
+        },
+        "loop": {
+          "description": "Loop seamlessly (see Source.loop).",
+          "type": "boolean"
         },
         "name": {
           "type": "string"

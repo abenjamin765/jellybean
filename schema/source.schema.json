@@ -378,6 +378,10 @@
           "$ref": "#/definitions/Ms",
           "description": "Extra stillness after each click, state change, drag and typed run, so a viewer can read the result."
         },
+        "loop": {
+          "description": "Loop seamlessly (see Source.loop).",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -1029,6 +1033,10 @@
           },
           "description": "Alternate layouts by name (compile with `layout: 'portrait'`, CLI `--layout portrait`).",
           "type": "object"
+        },
+        "loop": {
+          "description": "Loop seamlessly: after the tail, every animated value eases back to where it started, so the end is the start.",
+          "type": "boolean"
         },
         "params": {
           "additionalProperties": {

@@ -123,7 +123,7 @@ export class UIProduction extends HTMLElement {
     this.#t += now - this.#last
     this.#last = now
     if (this.#t >= this.#c.duration) {
-      if (this.hasAttribute('loop')) this.#t %= this.#c.duration
+      if (this.hasAttribute('loop') || this.#c.loop) this.#t %= this.#c.duration
       else { this.#t = this.#c.duration; this.pause() }
     }
     this.#draw()

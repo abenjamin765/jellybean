@@ -35,7 +35,8 @@ export function exportSVG(c: Compiled, t: number, baseDir: string) {
 const resvgOpts = (c: Compiled, baseDir: string, width?: number) => ({ font: { fontFiles: c.fonts.map((f) => resolve(baseDir, f.src)), loadSystemFonts: false, defaultFontFamily: c.fonts[0] ? measurerOf(c, baseDir).fileFamily({ ...c.fonts[0], size: 16 }) : undefined }, fitTo: width ? { mode: 'width' as const, value: width } : { mode: 'original' as const } })
 const rasterize = (c: Compiled, svg: string, baseDir: string, width?: number) => new Resvg(svg, resvgOpts(c, baseDir, width)).render()
 
-export const frameTimes = (c: Compiled, fps = c.fps) => Array.from({ length: Math.floor((c.duration * fps) / 1000) + 1 }, (_, i) => (i * 1000) / fps)
+/** Frames from 0 through `duration`; a loop leaves out a frame at `duration` (it is frame 0 again). */
+export const frameTimes = (c: Compiled, fps = c.fps) => Array.from({ length: c.loop ? Math.ceil((c.duration * fps) / 1000) : Math.floor((c.duration * fps) / 1000) + 1 }, (_, i) => (i * 1000) / fps)
 
 /** `width` re-renders the vector frame at that width (same aspect), not a resample. */
 export function renderPNG(c: Compiled, t: number, baseDir: string, width?: number): Buffer {

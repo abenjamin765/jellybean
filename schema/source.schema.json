@@ -595,6 +595,10 @@
           "pattern": "^[\\w-]+$",
           "type": "string"
         },
+        "key": {
+          "description": "Stable identity of a list item (a row's record id or content). `morph` between two trees with keyed items matches items by key: kept items slide to their new place, items only in the source fade out while the rest close over them, items only in the target fade in.",
+          "type": "string"
+        },
         "layout": {
           "additionalProperties": false,
           "properties": {

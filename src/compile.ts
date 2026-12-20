@@ -251,6 +251,57 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     return t1
   })
 
+  /**
+   * Keyed morph: `a` becomes `b` item by item. Nodes pair by key (a keyed item and the parts under it) or, outside
+   * keyed items, by their path below the root. Kept items slide from their place in `a` to their place in `b`
+   * (reorder), changed text crossfades, items only in `a` fade out where they stand while the rest close over them
+   * (remove), items only in `b` fade in once their space has opened (insert).
+   */
+  const keyedMorph = retargetable((a: Resolved, b: Resolved, t: number, d: number, ease: Ease, cueId: string, path: string) => {
+    const t1 = t + d
+    const pairKeys = (root: Resolved) => {
+      const out = new Map<string, Resolved>(), keyOf = new Map<string, string>()
+      const walk = (n: Resolved, k: string) => { out.set(k, n); keyOf.set(n.id, k); for (const c of n.children) walk(c, c.key !== undefined ? `#${c.key}` : `${k}/${c.id.slice(n.id.length + 1)}`) }
+      walk(root, '')
+      return { out, keyOf }
+    }
+    const { out: A, keyOf: aKey } = pairKeys(a), { out: B } = pairKeys(b)
+    const before = new Map([...subtree(a)].map((id) => [id, geom(nodes.get(id)!, t).box]))
+    forced.set(a.id, true)
+    forced.set(b.id, false)
+    const { boxes } = relayout(t, d, cueId, path, `morph ${a.id} → ${b.id}`, new Set([...subtree(a), ...subtree(b)]))
+    const seg = (to: Value, t0 = t, tt = t1, e: Ease = ease) => ({ t0, t1: tt, to, ease: tt === t0 ? 'step' as const : e })
+    const moveBox = (id: string, from: Box | undefined, to: Box) => { for (const [prop, k] of Object.entries(BOX)) { if (from) write(id, prop, seg(from[k], t, t), cueId); write(id, prop, from ? seg(to[k]) : seg(to[k], t, t), cueId) } }
+    const fadeIn = (n: Resolved, t0: number) => { write(n.id, 'opacity', seg(0, t, t), cueId); write(n.id, 'opacity', seg(n.opacity ?? 1, t0, t1, 'out'), cueId) }
+    // b's nodes: kept ones start where their partner was; new ones fade in once space has opened (topmost of a new branch)
+    const inserted = new Set<string>()
+    for (const [k, n] of B) {
+      const to = boxes.get(n.id)?.box ?? n.box, partner = A.get(k)
+      moveBox(n.id, partner ? before.get(partner.id) : undefined, to)
+      if (!partner) {
+        const p = parent.get(n.id)
+        if (!p || !inserted.has(p.id)) fadeIn(n, t + d * 0.5)
+        inserted.add(n.id)
+      } else if (n.type === 'text' && partner.type === 'text' && partner.text !== n.text) { // changed text crossfades while both move
+        moveBox(partner.id, before.get(partner.id), to)
+        write(partner.id, 'opacity', seg(0, t, t + d * 0.5, 'in'), cueId)
+        fadeIn(n, t + d * 0.3)
+      } else { // the same thing: b's copy takes over at once (a container hands over only its own paint)
+        write(partner.id, partner.children.length ? 'so' : 'opacity', seg(0, t, t), cueId)
+        if (n.fill && partner.fill && n.fill !== partner.fill) { write(n.id, 'fill', seg(partner.fill, t, t), cueId); write(n.id, 'fill', seg(n.fill), cueId) }
+      }
+    }
+    // a's items with no partner fade out where they stand, while the kept ones close over them (topmost of a removed branch)
+    for (const [k, n] of A) {
+      const p = parent.get(n.id)
+      if (!B.has(k) && (!p || B.has(aKey.get(p.id) ?? ''))) write(n.id, 'opacity', seg(0, t, t + d * 0.5, 'in'), cueId)
+    }
+    write(b.id, 'vis', seg(1, t, t), cueId)
+    write(a.id, 'vis', seg(0, t1, t1), cueId)
+    for (const id of [a.id, b.id]) { write(id, 'lift', seg(1, t, t), cueId); write(id, 'lift', seg(0, t1, t1), cueId) }
+    return t1
+  })
+
   const start: [number, number] = [W * 0.82, H * 0.86]
   const cursor: [number, number] = [...start]
   let n = 0
@@ -453,7 +504,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
       case 'morph': {
         const a = target(cue.target, path), b = target(cue.to, path)
         if (!a || !b) return t
-        return morph(a, b, t, cue.duration ?? 900, cue.ease ?? motion, id, path)
+        const keyed = (n: Resolved): boolean => n.key !== undefined || n.children.some(keyed)
+        return (keyed(a) && keyed(b) ? keyedMorph : morph)(a, b, t, cue.duration ?? 900, cue.ease ?? motion, id, path)
       }
       case 'drag': {
         // press on `target`, carry it to `to` (morphing into it when carry is set), release

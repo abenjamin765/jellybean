@@ -83,6 +83,7 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const width = fills || (n.grow && parent?.layout?.dir === 'row') ? `'fill'` : String(n.box[2])
   const common: string[] = []
   if (path) common.push(`id: ${q(id)}`)
+  if (n.key) common.push(`key: ${q(n.key)}`) // list items match by key across states (keyed morph)
 
   // a "current" marker (aria-current) among same-tag siblings: one state per sibling moves the marker there
   const cur = n.children.find((c) => c.aria?.current && c.aria.current !== 'false')
@@ -169,7 +170,9 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const boxH = n.box[3] - (borders?.includes('bottom') ? bw : 0) - (borders?.includes('top') ? bw : 0)
   // a row that hugs its content keeps its padding; in a fixed-width row, leftover space at the end is slack, not padding
   const kidsW = n.children.length ? Math.max(...n.children.map((c) => c.box[0] + c.box[2])) - Math.min(...n.children.map((c) => c.box[0])) : 0
-  const rowHugs = L.dir === 'row' && width !== `'fill'` && n.children.length > 0 && !n.children.some((c) => c.grow) && Math.abs(L.pad[1] + L.pad[3] + kidsW - n.box[2]) <= 1
+  const rowHugs = L.dir === 'row' && width !== `'fill'` && n.children.length > 0 && !n.children.some((c) => c.grow) && (n.hug || Math.abs(L.pad[1] + L.pad[3] + kidsW - n.box[2]) <= 1)
+  // a shrink-to-fit stack (measured in the browser) leaves its width to the content: our text metrics differ from the browser's by a pixel or so
+  const hugs = rowHugs || (!!n.hug && width !== `'fill'` && n.children.length > 0)
   if (L.dir === 'row' && !rowHugs) L.pad[1] = Math.min(L.pad[1], L.pad[3])
   const sorted = [...n.children].sort((a, b) => (L.dir === 'row' ? a.box[0] - b.box[0] : a.box[1] - b.box[1]))
   const end = (c: CNode) => (L.dir === 'row' ? c.box[0] + c.box[2] : c.box[1] + c.box[3])
@@ -195,11 +198,14 @@ function emit(n: CNode, path: string, ctx: Ctx, parent: CNode | undefined, depth
   const content = L.dir === 'column'
     ? L.pad[0] + L.pad[2] + (sorted.length ? end(sorted[sorted.length - 1]) - start(sorted[0]) : 0)
     : L.pad[0] + L.pad[2] + Math.max(0, ...n.children.map((c) => c.box[3]))
-  const pad = L.pad.every((v) => v === L.pad[0]) ? String(L.pad[0]) : `[${L.pad.join(', ')}]`
   // sizes are given only where the content would not produce them: a stack that hugs its content (nav links, buttons,
   // cards) stays auto, so longer override text grows it and hidden rows shrink it
   const fixedH = Math.abs(content - boxH) > 1 || (n.actions.length > 0 && kind !== '') // painted controls (buttons) keep their measured height
-  const opts = [...common, rowHugs ? '' : `width: ${width}`, fixedH ? `height: ${boxH}` : '', gap ? `gap: ${gap}` : '', pad !== '0' ? `pad: ${pad}` : '', L.align !== 'start' ? `align: '${L.align}'` : '', L.justify !== 'start' ? `justify: '${L.justify}'` : '', ...paint].filter(Boolean)
+  // a fixed-height row centres its children: top/bottom padding (read off the browser's text boxes, which are not ours)
+  // would only push our slightly taller text out of the box
+  if (fixedH && L.dir === 'row' && L.align === 'center') L.pad[0] = L.pad[2] = 0
+  const pad = L.pad.every((v) => v === L.pad[0]) ? String(L.pad[0]) : `[${L.pad.join(', ')}]`
+  const opts = [...common, hugs ? '' : `width: ${width}`, fixedH ? `height: ${boxH}` : '', gap ? `gap: ${gap}` : '', pad !== '0' ? `pad: ${pad}` : '', L.align !== 'start' ? `align: '${L.align}'` : '', L.justify !== 'start' ? `justify: '${L.justify}'` : '', ...paint].filter(Boolean)
   const head = `${ind}${L.dir}({ ${kind}${opts.join(', ')} }`
   if (!kids.length) return [`${head})`]
   return [`${head},`, kids.join(',\n'), `${ind})`] // one expression per child, multi-line ones included

@@ -25,8 +25,12 @@ export interface CNode {
   text?: string
   /** Text that wraps: lines measured on the page. */
   lines?: number
+  /** List items: a stable identity (data key/id, the record its link opens, else its text), so morphs match rows by key */
+  key?: string
   /** flex-grow > 0 in a flex row: takes the row's leftover width (emitted as width 'fill') */
   grow?: boolean
+  /** its width is its content's (shrink-to-fit: inline-flex islands, pills, buttons), so the generator leaves the width auto */
+  hug?: boolean
   /** Widest measured line: wrapping there reproduces the page's breaks (text-wrap: balance, max-width in ch). */
   lineWidth?: number
   box: [number, number, number, number]
@@ -341,8 +345,19 @@ function walk(o: { components: Record<string, string> | null }) {
       style.stroke = flatText(c, el); style.strokeWidth = h
       break
     }
+    if (el.children.length && el instanceof HTMLElement) { // shrink-to-fit: as wide as with width: max-content
+      const was = el.style.width
+      el.style.width = 'max-content'
+      if (Math.abs(el.getBoundingClientRect().width - r.width) < 0.5) n.hug = true
+      el.style.width = was
+    }
     const pd = el.parentElement ? getComputedStyle(el.parentElement) : null
     if (pd && /flex/.test(pd.display) && !pd.flexDirection.startsWith('column') && parseFloat(s.flexGrow) > 0) n.grow = true
+    if (el.matches('li, tr, [role=row], [role=listitem], [role=option]')) {
+      const href = el.querySelector('a[href]')?.getAttribute('href')
+      const k = el.getAttribute('data-key') ?? el.getAttribute('data-id') ?? (el.id && !/\d{4,}/.test(el.id) ? el.id : null) ?? (href && href !== '#' ? href : null) ?? (el as HTMLElement).innerText?.replace(/\s+/g, ' ').trim().slice(0, 80)
+      if (k) n.key = k
+    }
     const role = el.getAttribute('role'); if (role) n.role = role
     for (const a of ['aria-selected', 'aria-expanded', 'aria-checked', 'aria-pressed', 'aria-current', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v !== null) (n.aria ??= {})[a.replace('aria-', '')] = v }
     if (el.tagName === 'IMG' || role === 'img' || el.tagName === 'svg' || el.tagName === 'SVG') {

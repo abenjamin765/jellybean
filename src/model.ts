@@ -40,6 +40,10 @@ export interface Node {
   opacity?: number
   /** Laid out (so it has a box) but takes no space and is not drawn. States toggle it. */
   hidden?: boolean
+  /** Stable identity of a list item (a row's record id or content). `morph` between two trees with keyed items
+   *  matches items by key: kept items slide to their new place, items only in the source fade out while the rest
+   *  close over them, items only in the target fade in. */
+  key?: string
   /** Screen space: drawn over the scene, unaffected by the camera (title cards, captions, lower-thirds).
    *  Only on direct children of the stage. */
   screen?: boolean

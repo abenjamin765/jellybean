@@ -46,6 +46,12 @@ Requires Node ≥ 20, ffmpeg/ffprobe on PATH, and Playwright's Chromium (pinned 
     - Capture: auto sizes, sub-pixel boxes, flex-grow, row hover/pressed, current-item states, page backdrops, page-title props, after-states by driving Clio (approve, sign, pay).
     - Library: 39 props (28 → 39, 11 new). Median fidelity on the 28 shared props 0.846 → 0.868. Overflow warnings 66 → 15.
     - The second film re-made with no hand patches: `products/clio/films/plan-v2.ts`.
+  - **Round 3 (the Director's film on 317adf0):**
+    - Keyed list morph in the engine (`key` on nodes; insert/remove/reorder); the generator emits row keys.
+    - Overview page header prop.
+    - Shrink-to-fit widths measured in the browser.
+    - Library overflows 15 → 12.
+    - The Director's film on the new library: 41 → 5 overflow warnings. The 5 left are one cause: the Overview page is 842 px tall in Clio too (it scrolls), more than the scene's fixed 800 px page column.
 - **Product capture (branch `product-capture`).** `pnpm capture` + `pnpm generate`: page → spec (tokens, fonts, component trees with named parts, forced hover/focus/pressed states, actions) → editable props + agent manifest.
   - Fidelity of generated props against element screenshots (fixture page set in Inter): card 0.989, list 0.985, detail 0.969, nav 0.962 (avatar placeholder). The same page in the system font: 0.82–0.90 (font substitution).
   - URLs are fetched only when robots.txt allows; saved pages load offline.

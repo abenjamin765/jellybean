@@ -49,7 +49,7 @@ states: { focused: { field: { stroke: theme.accent }, 'field.input.caret': { opa
 | `hide(t, { duration })` | Fade something out |
 | `state(t, name, { duration })` | Switch a node to a named state (relayouts animate) |
 | `type(t, text, { interval })` | Type into a text node; a sibling `caret` follows (`tx`, and `ty` across lines) and a sibling `placeholder` clears. Into wrapping text, each new line relayouts the scene, so a composer and everything below it grow smoothly |
-| `morph(from, to, { duration, ease })` | Shared-element transition: `from` becomes `to` (usually hidden), across the scene |
+| `morph(from, to, { duration, ease })` | Shared-element transition: `from` becomes `to` (usually hidden), across the scene. When both trees hold keyed items (`key` on a node), it is a **keyed list morph**: items match by key, not position. Kept items slide to their new place, changed text crossfades, removed items fade out where they stand while the rest close up, and new items fade in once their space opens. Parts outside keyed items match by their path. |
 | `set(t, prop, value, { duration, ease })` | Animate any track directly (escape hatch) |
 | `highlight(t, { on, color, width, duration })` | A ring via the target's stroke. `on: false` removes it (for targets without their own stroke) |
 | `cursor.move(t)` / `cursor.click(t)` / `cursor.drag(from, to, { carry })` | The cursor actor. With `carry`, the dragged thing becomes `to` on the way |
@@ -174,6 +174,8 @@ pnpm generate dir/spec.json --product Name [--out dir/lib] [--fiction map.json] 
   - A "current" marker (`aria-current`) among same-tag siblings gives one state per sibling, listed under `current` in the manifest: `state('<id>.island-bar', 'current-shoots')`.
   - Each page also yields `backdrop.png` (the viewport with everything smaller than 60% of it made transparent). Each prop lists it as `pageBackdrop`.
   - **After-states:** drive the app (through its API or the page), then capture again with component names `base--state`. The manifest marks them `variantOf: { prop, state }`; join the two with `morph`.
+  - List items (`li`, `tr`, row/listitem/option) get a `key`: `data-key`, `data-id`, a stable `id`, the link they open, else their text. So `morph(prop, prop--after)` removes, inserts and reorders rows instead of editing them in place.
+  - Shrink-to-fit elements (as wide as with `width: max-content`: islands, pills, buttons) get no width, so a pixel of difference between our text metrics and the browser's can't overflow them. A fixed-height centred row drops its top/bottom padding.
   - `::before`/`::after` hairlines and inset ring shadows become borders; `letter-spacing`, centred and balanced wrapping (`text-wrap: balance`) are reproduced; screen-reader-only text is dropped.
   - Each factory takes `{ id, text: { 'part.path': '…' }, images: { slot: 'file.png' } }`.
   - `--fiction` swaps exact strings, for example real names → fictional ones.

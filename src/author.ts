@@ -61,6 +61,8 @@ export const cursor = {
   move: (t: Targetish, o: { duration?: number; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'move', target: tid(t), ...o }),
   click: (t: Targetish, o: { hold?: number; pulse?: boolean; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'click', target: tid(t), ...o }),
   drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
+  /** Hold on to `t` for `duration`: the cursor goes wherever it goes (pair with a press, and a morph or moves of `t`). */
+  hold: (t: Targetish, duration: number): Cue => ({ action: 'hold', target: tid(t), duration }),
   hide: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: false, ...o }),
   show: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
   /** Arrow, crosshair (drawing) or I-beam (text). Switches at once. */

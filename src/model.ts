@@ -160,7 +160,7 @@ export interface Resolved extends Omit<Node, 'children' | 'layout' | 'width' | '
 export type Ease = 'linear' | 'in' | 'out' | 'inOut' | 'house' | 'settle' | 'trip' | 'layout' | 'step' | [number, number, number, number]
 export type Value = number | string
 
-export interface Segment { t0: Ms; t1: Ms; to: Value; ease: Ease; cue: string; from?: Value }
+export interface Segment { t0: Ms; t1: Ms; to: Value; ease: Ease; cue: string; from?: Value; /** A hand-off: the speed (units/ms) of the move it took over, so it leaves at that speed instead of from rest. */ v0?: number }
 export interface Track { base: Value; segments: Segment[] }
 
 // ---- semantic choreography (serializable)
@@ -183,6 +183,8 @@ export type ActionCue =
   /** Shared-element transition: `target` (visible) becomes `to` (a different node, usually hidden). */
   | { action: 'morph'; target: Target; to: Target; duration?: Ms; ease?: Ease }
   /** Press on `target`, carry it to `to` and release; with `carry`, the object morphs into `to` on the way. */
+  /** The cursor holds on to `target` for `duration`: wherever the target goes (a morph, a lift, the camera), the cursor goes with it. */
+  | { action: 'hold'; target: Target; duration: Ms }
   | { /** Which cursor (a name from the production's `cursors`); default the main one. */ who?: string; action: 'drag'; target: Target; to: Target; carry?: boolean; duration?: Ms }
   | { action: 'set'; target: Target; prop: string; to: Value; duration?: Ms; ease?: Ease; /** Take over from an earlier move on the same property that is still running, from wherever it is at this cue's start (instead of a conflict). */ interrupt?: boolean }
   /** Show or hide the cursor actor (fades over `duration`, default 250 ms), or change its shape. */
@@ -247,6 +249,8 @@ export interface Compiled {
   poster: Ms
   scene: Resolved
   cursor: { start: [number, number]; /** Named cursors (multiplayer): drawn in their colour with a name tag. */ named?: Record<string, { color: Color; label: string }> }
+  /** Spans where the cursor is pinned to a node (cursor.hold): evaluate() moves it with the node. */
+  holds?: { id: string; t0: Ms; t1: Ms }[]
   tracks: Record<string, Track> // key: `${nodeId}:${prop}` | `camera:cx` | `cursor:x` ...
   cues: CueInfo[]
   diagnostics: Diagnostic[]

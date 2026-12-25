@@ -1,7 +1,7 @@
 // Little Moments 01 — "The perfect transition" (a music-streaming moment). 12 s.
 // One cover in the dark; its colour spills into the room; the next track arrives on the downbeat and the room
 // changes colour with it. The music never stops. Covers, titles and artists are invented; the music is synthesized.
-import { cursor, group, column, parallel, sequence, path, production, rect, row, set, sound, text, hide } from '../../src/author'
+import { cursor, group, column, image, parallel, sequence, production, rect, row, set, sound, text } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Cue, Node, Sound } from '../../src/model'
 import { W, H, at, note, sign, signature } from './common'
@@ -10,24 +10,15 @@ const BG = '#09090b'
 const S = 560 // cover size
 const CX = W / 2, CY = 450
 
-// ---- two invented covers, drawn from shapes ----------------------------------------------------------------
-// "Low Tide": a low sun over banded water, warm.
-const A = { sky: '#f3a46b', sun: '#ffe1a8', deep: '#c2463e', band: ['#e9785a', '#d45a48', '#b23d3b', '#8e2d38'], glow: ['#f08a5d', '#e2574c', '#f6c27a'] }
-// "Glasshouse": overlapping panes of cool light.
-const B = { base: '#1d2a6b', a: '#3fb6c9', b: '#7a62e8', c: '#c7f0ec', glow: ['#3c8fd6', '#6d55e0', '#3fc7c0'] }
-
-const coverA = rect({ id: 'coverA', x: CX - S / 2, y: CY - S / 2, width: S, height: S, radius: 10, fill: A.sky, clip: true,
-  shadow: { y: 30, blur: 80, color: '#000000', opacity: 0.55 } },
-  rect({ x: S / 2 - 120, y: S / 2 - 170, width: 240, height: 240, radius: 120, fill: A.sun }),
-  ...A.band.map((f, i) => rect({ x: 0, y: S / 2 + 10 + i * 66, width: S, height: 70, fill: f })),
-  ...[0, 1, 2].map((i) => rect({ x: S / 2 - 90 + i * 30, y: S / 2 + 30 + i * 66, width: 180 - i * 60, height: 6, radius: 3, fill: A.sun, opacity: 0.55 - i * 0.15 })))
-
-const coverB = rect({ id: 'coverB', x: CX - S / 2, y: CY - S / 2, width: S, height: S, radius: 10, fill: B.base, clip: true, opacity: 0,
-  shadow: { y: 30, blur: 80, color: '#000000', opacity: 0.55 } },
-  rect({ x: S / 2 - 260, y: S / 2 - 220, width: 330, height: 330, radius: 165, fill: B.a, opacity: 0.85 }),
-  rect({ x: S / 2 - 60, y: S / 2 - 120, width: 330, height: 330, radius: 165, fill: B.b, opacity: 0.8 }),
-  rect({ x: S / 2 - 170, y: S / 2 + 20, width: 250, height: 250, radius: 125, fill: B.c, opacity: 0.55 }),
-  path({ x: 0, y: 0, width: S, height: S, d: `M0 ${S * 0.72} L${S} ${S * 0.38}`, stroke: '#ffffff', strokeWidth: 2, opacity: 0.5 }))
+// ---- two invented releases; their covers are photographs (Pexels, see photos/CREDITS.md) --------------------------
+// "Low Tide": the sea at dusk, peach over slate blue. "Glasshouse": a greenhouse, cool greens.
+const A = { glow: ['#e9a68a', '#5d7fb8', '#f3c9a6'] }
+const B = { glow: ['#3f8a55', '#9cc98c', '#2d6a58'] }
+const P = 'examples/little-moments/photos/'
+const cover = (id: string, src: string, o: Partial<Node> = {}) => image({ id, src: P + src, x: CX - S / 2, y: CY - S / 2, width: S, height: S, radius: 10,
+  shadow: { y: 30, blur: 80, color: '#000000', opacity: 0.55 }, ...o })
+const coverA = cover('coverA', 'ocean.jpg')
+const coverB = cover('coverB', 'green2.jpg', { opacity: 0 })
 
 // The spill: soft fields of the cover's colours behind it, blurred far past its edges.
 const glow = (id: string, cols: string[], opacity: number) => group({ id, opacity, blur: 120 },
@@ -53,7 +44,7 @@ const player = group({ id: 'player' },
   row({ id: 'times2', x: CX - S / 2, y: CY + S / 2 + 168, width: BAR, opacity: 0 },
     t('elapsed2', '0:00', 16, 500, '#f5f3ef', { opacity: 0.45 }), group({ width: 'fill', height: 1 }), t('left2', '4:05', 16, 500, '#f5f3ef', { opacity: 0.45 })))
 
-const stage = group({ id: 'stage' }, group({ id: 'world' }, wash('washA', '#2a1110'), wash('washB', '#0d1638'), glow('glowA', A.glow, 0), glow('glowB', B.glow, 0), coverA, coverB, player), signature('#f5f3ef', { y: H / 2 - 22 }))
+const stage = group({ id: 'stage' }, group({ id: 'world' }, wash('washA', '#1d1a26'), wash('washB', '#0c1d16'), glow('glowA', A.glow, 0), glow('glowB', B.glow, 0), coverA, coverB, player), signature('#f5f3ef', { y: H / 2 - 22 }))
 
 // ---- the music ----------------------------------------------------------------------------------------------
 // Track A: 90 BPM in D, warm and slow (pads, plucked thirds). Track B: 90 BPM in F, brighter (hats, a sub, a
@@ -105,7 +96,7 @@ const picture = parallel(
   // 0:05–0:09 the next track arrives on the downbeat: cover, room and clock cross together
   at(X - 500, parallel(
     set('coverB', 'opacity', 1, { duration: 1000, ease: 'inOut' }), set('coverB', 'scale', 1.04), set('coverB', 'scale', 1, { duration: 2200, ease: 'out' }),
-    set('coverA', 'opacity', 0, { duration: 1100, ease: 'inOut' }),
+    at(1000, set('coverA', 'opacity', 0, { duration: 200 })), // under B: no dip where both are half-there
     set('glowB', 'scale', 0.9), set('glowB', 'opacity', 1, { duration: 1400, ease: 'inOut' }), set('glowB', 'scale', 1.3, { duration: 3200, ease: 'out' }),
     set('glowA', 'opacity', 0, { duration: 1400, ease: 'inOut' }),
     set('washB', 'opacity', 1, { duration: 1400, ease: 'inOut' }), set('washA', 'opacity', 0, { duration: 1400, ease: 'inOut' }),

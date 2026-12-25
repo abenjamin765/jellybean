@@ -1,8 +1,8 @@
 // Little Moments 04 — "Better together" (a multiplayer design-canvas moment). 12 s.
 // A lonely rectangle on a canvas. Three cursors arrive, each with its own colour, name and way of moving: one
 // shapes, one writes, one brings colour. On a 100 BPM grid their moves become a dance, and a small app card is made.
-// The canvas, the cursors and the people are invented.
-import { at, camera, cursor, group, parallel, path, production, rect, row, selection, sequence, set, sound, text, type, withSound } from '../../src/author'
+// The canvas, the cursors and the people are invented; the picture is a stock photograph (Pexels).
+import { at, camera, cursor, group, image, parallel, path, production, rect, row, selection, sequence, set, sound, text, type, withSound } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Cue, Ease, Node } from '../../src/model'
 import { W, H, note, sign, signature } from './common'
@@ -18,13 +18,14 @@ const FX = 560, FY = 190, FW = 800, FH = 640
 const frame = group({ id: 'frame' },
   text({ id: 'flabel', x: FX, y: FY - 30, text: 'Frame 1', font: { size: 16, weight: 500 }, fill: C.muted }),
   rect({ id: 'fbox', x: FX, y: FY, width: FW, height: FH, fill: C.frame, shadow: { y: 2, blur: 8, color: '#000000', opacity: 0.06 } }))
+const pill = (id: string, label: string, x: number, y: number) => row({ id, kind: 'rect', x, y, pad: [6, 12, 7, 12], radius: 99, fill: '#ffffffe6', opacity: 0 },
+  text({ text: label, font: { size: 15, weight: 600 }, fill: C.ink }))
 // the card: starts as a plain grey rectangle in the frame's middle
 const card = rect({ id: 'card', x: 860, y: 440, width: 200, height: 140, fill: C.grey, clip: true,
   states: { shaped: { '': { x: 760, y: 300, width: 400, height: 440 } } } },
-  rect({ id: 'band', x: 0, y: 0, width: 400, height: 190, fill: C.grey, opacity: 0 },
-    rect({ id: 'sun', x: 270, y: 40, width: 56, height: 56, radius: 28, fill: C.sun, opacity: 0 }),
-    path({ id: 'hills', x: 0, y: 90, width: 400, height: 100, d: 'M0 70C70 20 130 20 200 60C260 95 320 40 400 50V100H0Z', fill: C.hill2, opacity: 0 }),
-    path({ id: 'hills2', x: 0, y: 120, width: 400, height: 70, d: 'M0 40C90 0 170 30 230 45C300 62 350 20 400 30V70H0Z', fill: C.hill, opacity: 0 })))
+  // the picture Ren drops in: a stock photograph (Pexels), and two labels laid over it
+  image({ id: 'band', x: 0, y: 0, width: 400, height: 190, src: 'examples/little-moments/photos/m-lake2.jpg', opacity: 0 }),
+  pill('sun', 'Trail 04', 16, 16), pill('hills', '12 km', 288, 142), rect({ id: 'hills2', width: 1, height: 1, opacity: 0 }))
 const CX = 760, CY = 300 // the card's final top-left (400 × 440)
 const heading = text({ id: 'heading', x: CX + 32, y: CY + 216, text: 'Field notes', font: { size: 36, weight: 700, letterSpacing: -0.7 }, fill: C.ink })
 const sub = text({ id: 'sub', x: CX + 32, y: CY + 266, text: 'A tiny journal for long walks', font: { size: 19, weight: 500 }, fill: C.muted })
@@ -49,9 +50,9 @@ const STYLE: Record<'mika' | 'jo' | 'ren', { ex: Ease; ey: Ease }> = {
   jo: { ex: [0.2, 0, 0, 1], ey: [0.1, 0, 0.1, 1] },
   ren: { ex: [0.3, 1.35, 0.5, 1], ey: [0.35, 0, 0.3, 1.25] },
 }
-const go = (k: 'mika' | 'jo' | 'ren', x: number, y: number, ms: number): Cue => {
+const go = (k: 'mika' | 'jo' | 'ren', x: number, y: number, ms: number, ease?: Ease): Cue => {
   const [x0, y0] = START[k]; pos[k] = [x, y]
-  return parallel(set(k, 'tx', x - x0, { duration: ms, ease: STYLE[k].ex }), set(k, 'ty', y - y0, { duration: ms, ease: STYLE[k].ey }))
+  return parallel(set(k, 'tx', x - x0, { duration: ms, ease: ease ?? STYLE[k].ex }), set(k, 'ty', y - y0, { duration: ms, ease: ease ?? STYLE[k].ey }))
 }
 const press = (k: string, s: Parameters<typeof sound>[0]) => sequence(withSound(set(`${k}.arrow`, 'scale', 0.86, { duration: 70, ease: 'out' }), s), set(`${k}.arrow`, 'scale', 1, { duration: 180, ease: 'settle' }))
 
@@ -81,10 +82,10 @@ const picture = parallel(
   cursor.hide({ duration: 0 }), camera.fit('fbox', { pad: 40, duration: 0 }),
   set('world', 'opacity', 0), at(0, set('world', 'opacity', 1, { duration: 700, ease: 'out' })),
   // 0:00–0:02 a lonely rectangle; one cursor appears and drifts in
-  at(900, set('mika', 'opacity', 1, { duration: 250 }), go('mika', 830, 470, 1100)),
+  at(900, set('mika', 'opacity', 1, { duration: 250 }), go('mika', 1060, 580, 1100)),
   // 0:02–0:05 Mika takes the rectangle and shapes it; Jo and Ren arrive
   at(b(3.5) - 70, press('mika', MIKA(0))), at(b(3.5), set('selMika', 'opacity', 1, { duration: 120 })),
-  at(b(4), go('mika', 1060 + 100, 580 + 160, b(1.5))),
+  at(b(4) + 60, go('mika', 1060 + 100, 580 + 160, b(1.5) - 60, 'layout')), // the corner stays under the cursor: same start, length and ease as the relayout
   // (a state, not set(bx…): a relayout carries the card's children with it)
   at(b(4) + 60, { action: 'state', target: 'card', state: 'shaped', duration: b(1.5) - 60 }, set('card', 'fill', '#ffffff', { duration: b(1.5) })),
   at(b(4), sound(MIKA(7))), at(b(5.5), sound(MIKA(12)), set('card', 'stroke', '#e2dfd9', { duration: 400 })),
@@ -100,7 +101,7 @@ const picture = parallel(
   at(b(7) - 70, press('ren', REN(0))), at(b(7), set('swatches', 'opacity', 1, { duration: 200 }), set('swatches', 'ty', 8), set('swatches', 'ty', 0, { duration: 300, ease: 'settle' })),
   at(b(7.5), go('ren', 1222 + 40 * 0, 275, b(0.5))),
   at(b(8) - 70, press('ren', REN(7))),
-  at(b(8), set('band', 'opacity', 1, { duration: 0 }), set('band', 'fill', C.sky, { duration: b(0.75), ease: 'out' }), set('swatches', 'opacity', 0, { duration: 300 })),
+  at(b(8), set('band', 'opacity', 1, { duration: b(0.6), ease: 'out' }), set('band', 'scale', 1.08), set('band', 'scale', 1, { duration: b(1.5), ease: 'out' }), set('swatches', 'opacity', 0, { duration: 300 })),
   // 0:05–0:09 the dance: on the beat, everyone at once
   at(b(8.5), go('mika', CX + 32, CY + 336, b(1))), at(b(8.5), set('selMika', 'opacity', 0, { duration: 200 }), set('selJo', 'opacity', 0, { duration: 200 })),
   at(b(9.5) - 70, press('mika', MIKA(7))),
@@ -114,11 +115,11 @@ const picture = parallel(
   at(b(11.5), go('jo', CX + 90, CY + 372, b(0.5)), set('selJo2', 'opacity', 0, { duration: 200 })),
   at(b(12) - 70, press('jo', note('tap', 9, 0.5))), at(b(12), set('blabel', 'opacity', 1, { duration: 200 }), sound(note('tick', 9, 0.7))),
   // the picture band comes alive: Ren's sun, Mika's hills
-  at(b(12), go('ren', CX + 300, CY + 70, b(0.75))), at(b(12.75) - 70, press('ren', REN(16))),
-  at(b(12.75), set('sun', 'opacity', 1, { duration: 200 }), set('sun', 'scale', 0.3), set('sun', 'scale', 1, { duration: b(0.75), ease: [0.3, 1.5, 0.5, 1] }), set('selRen', 'opacity', 0, { duration: 200 })),
-  at(b(12), go('mika', CX + 60, CY + 160, b(0.75))), at(b(12.75) - 70, press('mika', MIKA(12))),
-  at(b(12.75), set('hills', 'opacity', 1, { duration: b(0.5) }), set('hills', 'ty', 40), set('hills', 'ty', 0, { duration: b(1), ease: 'out' })),
-  at(b(13.25), set('hills2', 'opacity', 1, { duration: b(0.5) }), set('hills2', 'ty', 40), set('hills2', 'ty', 0, { duration: b(1), ease: 'out' }), sound(MIKA(19))),
+  at(b(12), go('ren', CX + 70, CY + 30, b(0.75))), at(b(12.75) - 70, press('ren', REN(16))),
+  at(b(12.75), set('sun', 'opacity', 1, { duration: 150 }), set('sun', 'scale', 0.6), set('sun', 'scale', 1, { duration: b(0.75), ease: [0.3, 1.5, 0.5, 1] }), set('selRen', 'opacity', 0, { duration: 200 })),
+  at(b(12), go('mika', CX + 320, CY + 155, b(0.75))), at(b(12.75) - 70, press('mika', MIKA(12))),
+  at(b(12.75), set('hills', 'opacity', 1, { duration: 150 }), set('hills', 'scale', 0.6), set('hills', 'scale', 1, { duration: b(0.75), ease: [0.3, 1.5, 0.5, 1] })),
+  at(b(13.25), sound(MIKA(19))),
   // 0:09–0:12 they gather round what they made, then leave one by one
   at(b(14.5), go('mika', CX - 40, CY + 210, b(1.2)), go('jo', CX + 150, CY + 470, b(1.2)), go('ren', CX + 430, CY + 150, b(1.2))),
   at(b(16), sound([note('keys', 0, 0.35, { wet: 0.5 }), note('keys', 4, 0.3, { wet: 0.5 }), note('keys', 7, 0.3, { wet: 0.5 }), note('keys', 12, 0.25, { wet: 0.5 })])),

@@ -4,7 +4,7 @@ import { compile } from '../src/compile'
 import { evaluate } from '../src/timeline'
 import { renderSVG } from '../src/render-svg'
 import { renderAudio } from '../src/audio'
-import { at, group, parallel, production, rect, sequence, set, sound, text, wait } from '../src/author'
+import { at, cursor, group, parallel, production, rect, sequence, set, sound, text, wait } from '../src/author'
 import { INTER } from '../src/props'
 
 const film = (script: Parameters<typeof production>[0]['script'], stage = group({ id: 'g' }, rect({ id: 'r', x: 10, y: 10, width: 50, height: 50, fill: '#f00', blur: 4 }), text({ id: 'clock', x: 10, y: 80, text: '3:01', font: { size: 20 } }))) =>
@@ -137,7 +137,7 @@ describe('after 07 (Everything finds its place)', () => {
     expect(late({}).diagnostics.map((d) => d.code)).toContain('conflict')
     const c = late({ interrupt: true })
     expect(evaluate(c, 500).values['r:tx']).toBeCloseTo(50)
-    expect(evaluate(c, 750).values['r:tx']).toBeCloseTo(25)
+    expect(evaluate(c, 750).values['r:tx']).toBeCloseTo(37.5) // it leaves at the drift's speed (re-shoot)
     expect(evaluate(c, 1000).values['r:tx']).toBeCloseTo(0)
   })
 })
@@ -216,5 +216,24 @@ describe('after 11, part 2', () => {
     const side = (id: string) => column({ id, x: 0, y: 0, ...(id === 'b' ? { hidden: true } : {}) }, column({ key: 'one' }, rect({ key: 'title', width: 10, height: 10 })), column({ key: 'two' }, rect({ key: 'title', width: 10, height: 10 })))
     const c = film(morph('a', 'b'), group({ id: 'g' }, side('a'), side('b')))
     expect(c.diagnostics.map((d) => d.code)).toContain('duplicate-key')
+  })
+})
+
+describe('re-shoot: hand-offs and holding on', () => {
+  it('cursor.hold: the cursor goes wherever the held node goes, and is let go where it ended', () => {
+    const c = film(parallel(at(0, cursor.move('r', { duration: 300 })), at(400, cursor.hold('r', 1000), set('r', 'tx', 100, { duration: 1000, ease: 'inOut' }), set('r', 'ty', 20, { duration: 1000 })), wait(1600)))
+    expect(c.diagnostics.filter((d) => d.level === 'error')).toEqual([])
+    for (const t of [400, 700, 1100]) {
+      const f = evaluate(c, t)
+      expect(f.values['cursor:x']).toBeCloseTo(35 + (f.values['r:tx'] as number), 3)
+      expect(f.values['cursor:y']).toBeCloseTo(35 + (f.values['r:ty'] as number), 3)
+    }
+    expect(evaluate(c, 1500).values['cursor:x']).toBeCloseTo(135, 3)
+  })
+  it('an interrupting move leaves at the speed of the one it took over', () => {
+    const c = film(parallel(at(0, set('r', 'tx', 200, { duration: 1000, ease: 'linear' })), at(500, set('r', 'tx', 0, { duration: 1000, ease: 'inOut', interrupt: true }))))
+    const x = (t: number) => evaluate(c, t).values['r:tx'] as number
+    expect((x(510) - x(500)) / 10).toBeCloseTo(0.2, 1) // still 0.2 px/ms, not from rest
+    expect(x(1500)).toBe(0)
   })
 })

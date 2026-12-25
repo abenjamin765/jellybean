@@ -1,6 +1,6 @@
 // Pure, random-access timeline evaluation. No DOM, no clocks, no state between calls:
 // evaluate(c, t) depends only on (c, t), so seeking and sequential playback cannot diverge.
-import type { Compiled, Ease, Frame, Segment, Track, Value } from './model'
+import type { Compiled, Ease, Frame, Resolved, Segment, Track, Value } from './model'
 
 const CURVES: Record<string, [number, number, number, number]> = {
   in: [0.4, 0, 1, 1],
@@ -86,7 +86,12 @@ export function sample(track: Track, t: number): Value {
   if (t >= s.t1) return s.to
   const from = s.from ?? track.base
   if (s.ease === 'step') return s.to
-  return interpolate(from, s.to, ease(s.ease, (t - s.t0) / (s.t1 - s.t0)))
+  const u = (t - s.t0) / (s.t1 - s.t0), v = interpolate(from, s.to, ease(s.ease, u))
+  if (s.v0 === undefined || typeof v !== 'number' || typeof from !== 'number') return v
+  // a hand-off leaves at the speed of the move it took over: add a Hermite tangent term that turns the ease's own
+  // starting speed into v0 (it vanishes, with its slope, at the end, so the landing is the ease's)
+  const D = s.t1 - s.t0, e0 = ease(s.ease, 1e-3) / 1e-3
+  return v + (s.v0 * D - e0 * ((s.to as number) - from)) * u * (1 - u) ** 2
 }
 
 export function evaluate(c: Compiled, t: number): Frame {
@@ -94,7 +99,28 @@ export function evaluate(c: Compiled, t: number): Frame {
   const values: Record<string, Value> = {}
   for (const key in c.tracks) values[key] = sample(c.tracks[key], time)
   camera(c, time, values)
+  for (const h of c.holds ?? []) if (h.t0 <= time && time < h.t1) [values['cursor:x'], values['cursor:y']] = held(c, h, values)
   return { t: time, values, active: c.cues.filter((q) => q.t0 <= time && time < q.t1) }
+}
+
+// A node's centre in world space: its box plus its own and its ancestors' translation (ids are dotted paths).
+const ancestry = (id: string) => id.split('.').map((_, i, p) => p.slice(0, i + 1).join('.'))
+const anchorKeys = (id: string) => [`${id}:bx`, `${id}:by`, `${id}:bw`, `${id}:bh`, ...ancestry(id).flatMap((a) => [`${a}:tx`, `${a}:ty`])]
+const index = new WeakMap<Compiled, Map<string, Resolved>>()
+function anchor(c: Compiled, id: string, v: Record<string, Value>): [number, number] {
+  let m = index.get(c)
+  if (!m) { m = new Map(); const walk = (n: Resolved) => { m!.set(n.id, n); n.children.forEach(walk) }; walk(c.scene); index.set(c, m) }
+  const n = m.get(id)!, g = (k: string, d: number) => (typeof v[`${id}:${k}`] === 'number' ? v[`${id}:${k}`] as number : d)
+  let x = g('bx', n.box.x) + g('bw', n.box.w) / 2, y = g('by', n.box.y) + g('bh', n.box.h) / 2
+  for (const a of ancestry(id)) { x += typeof v[`${a}:tx`] === 'number' ? v[`${a}:tx`] as number : 0; y += typeof v[`${a}:ty`] === 'number' ? v[`${a}:ty`] as number : 0 }
+  return [x, y]
+}
+
+/** Where a held cursor is (cursor.hold): its offset from the node at the start of the hold, kept. `values` defaults to t1's. */
+export function held(c: Pick<Compiled, 'tracks' | 'scene' | 'cursor'>, h: { id: string; t0: number; t1: number }, values?: Record<string, Value>): [number, number] {
+  const at = (t: number) => { const o: Record<string, Value> = {}; for (const key of ['cursor:x', 'cursor:y', ...anchorKeys(h.id)]) if (c.tracks[key]) o[key] = sample(c.tracks[key], t); return o }
+  const v0 = at(h.t0), [x0, y0] = anchor(c as Compiled, h.id, v0), [x1, y1] = anchor(c as Compiled, h.id, values ?? at(h.t1))
+  return [(v0['cursor:x'] as number ?? c.cursor.start[0]) + x1 - x0, (v0['cursor:y'] as number ?? c.cursor.start[1]) + y1 - y0]
 }
 
 /** The segment of a track running at t, if any. */
@@ -108,6 +134,8 @@ function running(track: Track | undefined, t: number): Segment | undefined {
 function camera(c: Compiled, t: number, values: Record<string, Value>) {
   const zs = running(c.tracks['camera:zoom'], t)
   if (!zs) return
+  // a hand-off (a move that took over a running one) keeps its speed instead: the raw tracks, with their v0, are drawn
+  if (['zoom', 'cx', 'cy'].some((k) => running(c.tracks[`camera:${k}`], t)?.v0 !== undefined)) return
   const z0 = (zs.from ?? c.tracks['camera:zoom'].base) as number, z1 = zs.to as number
   if (!(z0 > 0 && z1 > 0) || Math.abs(z1 / z0 - 1) < 0.01) return
   const p = ease(zs.ease, (t - zs.t0) / (zs.t1 - zs.t0)), z = z0 * (z1 / z0) ** p

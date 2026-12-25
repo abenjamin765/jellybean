@@ -1,6 +1,6 @@
 // Offline export: evaluate → renderSVG → resvg (no browser) → PNG or raw RGBA piped to FFmpeg.
 import { Resvg } from '@resvg/resvg-js'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
@@ -180,3 +180,14 @@ export async function renderContactSheet(c: Compiled, file: string, baseDir: str
     .png().toFile(file)
   return { file, cells: cells.length, times: cells.map((m) => m.t) }
 }
+
+/** Times (s) where a frame changes at least 4× more than the median of the 10 frames around it, from ffmpeg's scene score. */
+export function jank(file: string) {
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-vf', "scale=480:-1,select='gte(scene,0)',metadata=print:key=lavfi.scene_score", '-an', '-f', 'null', '-'], { encoding: 'utf8' })
+  const ts = [...r.stderr.matchAll(/pts_time:([\d.]+)/g)].map((m) => +m[1]), sc = [...r.stderr.matchAll(/scene_score=([\d.]+)/g)].map((m) => +m[1])
+  return sc.flatMap((s, i) => {
+    const lo = Math.max(1, i - 5), near = sc.slice(lo, i + 6).filter((_, j) => j !== i - lo).sort((a, b) => a - b)
+    return i > 1 && s > 0.02 && s > 4 * (near[near.length >> 1] ?? 0) ? [{ t: ts[i], score: +s.toFixed(3) }] : []
+  })
+}
+

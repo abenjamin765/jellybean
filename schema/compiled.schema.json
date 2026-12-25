@@ -142,6 +142,30 @@
         "fps": {
           "type": "number"
         },
+        "holds": {
+          "description": "Spans where the cursor is pinned to a node (cursor.hold): evaluate() moves it with the node.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "t0": {
+                "$ref": "#/definitions/Ms"
+              },
+              "t1": {
+                "$ref": "#/definitions/Ms"
+              }
+            },
+            "required": [
+              "id",
+              "t0",
+              "t1"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "images": {
           "description": "Every image `src` in the scene (for publishing and preloading).",
           "items": {
@@ -753,6 +777,9 @@
         },
         "to": {
           "$ref": "#/definitions/Value"
+        },
+        "v0": {
+          "type": "number"
         }
       },
       "required": [

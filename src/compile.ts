@@ -7,7 +7,7 @@ import { createMeasurer, graphemes, type Measurer } from './text'
 import { alignOffset, breakLines, visibleEnd } from './lines'
 import { DEFAULT_PROSODY, perform, revealStarts, typingDelay, wordSpans } from './score'
 import { bind, type ParamValues } from './params'
-import { sample } from './timeline'
+import { evaluate, held, sample } from './timeline'
 import { radiusHandle } from './render-svg'
 import { ease as easeAt } from './timeline'
 import { direct, resolveDirection, type Direction } from './direction'
@@ -112,6 +112,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const retargets = new Set<Segment>()
   const cameraFit = new Set<Segment>() // camera fits may be taken over by the camera following their targets' layout
   const tracking = new Set<Segment>() // …and that tracking may be taken over by the next camera cue
+  const holds: { id: string; t0: number; t1: number }[] = []
+  const handed: [string, Segment][] = []
   const interrupts = new Set<Segment>() // set({ interrupt: true }) takes over a move still running on its track
   // camera.fit keeps framing its targets (the union of their boxes) until the next camera cue
   type Follow = { nodes: Resolved[]; pad: number; maxZoom: number; area?: [number, number, number, number]; cover?: boolean }
@@ -561,6 +563,16 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const keyed = (n: Resolved): boolean => n.key !== undefined || n.children.some(keyed)
         return (keyed(a) && keyed(b) ? keyedMorph : morph)(a, b, t, cue.duration ?? 900, cue.ease ?? motion, id, path)
       }
+      case 'hold': {
+        const node = target(cue.target, path)
+        if (!node) return t
+        const [ax, ay] = center(node, t, path), [bx, by] = center(node, t + cue.duration, path)
+        holds.push({ id: node.id, t0: t, t1: t + cue.duration })
+        cursor[0] += bx - ax, cursor[1] += by - ay // where the cursor is let go, for the moves after it
+        write(A, 'x', { t0: t + cue.duration, t1: t + cue.duration, to: r3(cursor[0]), ease: 'step' }, id)
+        write(A, 'y', { t0: t + cue.duration, t1: t + cue.duration, to: r3(cursor[1]), ease: 'step' }, id)
+        return t + cue.duration
+      }
       case 'drag': {
         // press on `target`, carry it to `to` (morphing into it when carry is set), release
         const a = target(cue.target, path), b = target(cue.to, path)
@@ -697,9 +709,34 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     tr.segments.forEach((s, i) => {
       const prev = tr.segments[i - 1]
       const overlaps = prev && (s.t0 < prev.t1 || (s.t0 === prev.t0 && s.t1 === prev.t1))
-      if (overlaps && handsOff(prev, s)) { s.from = sample({ base: tr.base, segments: tr.segments.slice(0, i) }, s.t0); return }
+      if (overlaps && handsOff(prev, s)) {
+        const before = { base: tr.base, segments: tr.segments.slice(0, i) }, a = sample(before, s.t0), b = sample(before, s.t0 - 8)
+        s.from = a
+        if (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) > 1e-6) s.v0 = r3((a - b) / 8 * 1000) / 1000
+        handed.push([key, s])
+        return
+      }
       if (overlaps) err('conflict', `${key} is written by cue ${prev.cue} (${prev.t0}–${prev.t1} ms) and cue ${s.cue} (${s.t0}–${s.t1} ms)`, key)
       s.from = prev ? prev.to : tr.base
+    })
+  }
+
+  // a camera hand-off starts from what was on screen: the camera's zoom and pan are drawn together (geometric zoom,
+  // see timeline.ts), not as their raw tracks, so take the value and speed from evaluate() of the moves before it
+  for (const [key, s] of handed.filter(([k]) => k.startsWith('camera:')).sort((a, b) => a[1].t0 - b[1].t0)) {
+    const view = { tracks: Object.fromEntries(Object.entries(tracks).filter(([k]) => k.startsWith('camera:')).map(([k, tr]) => [k, { ...tr, segments: tr.segments.filter((x) => x.t0 < s.t0) }])), duration: Infinity, cues: [] } as unknown as Compiled
+    const a = evaluate(view, s.t0).values[key] as number, b = evaluate(view, s.t0 - 8).values[key] as number
+    s.from = a
+    s.v0 = Math.abs(a - b) > 1e-6 ? r3((a - b) / 8 * 1000) / 1000 : undefined
+  }
+
+  // a held cursor is let go where the node took it: patch the release (and the move after it) now that every track is known
+  for (const h of holds) {
+    const xy = held({ tracks, scene, cursor: { start } }, h)
+    ;(['x', 'y'] as const).forEach((k, i) => {
+      const segs = tracks[`cursor:${k}`].segments, j = segs.findIndex((s) => s.t0 === h.t1 && s.t1 === h.t1 && s.ease === 'step')
+      segs[j].to = r3(xy[i])
+      if (segs[j + 1] && !segs[j + 1].v0) segs[j + 1].from = segs[j].to
     })
   }
 
@@ -722,7 +759,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   for (const im of images) if (!existsSync(resolve(opts.baseDir, im))) diagnostics.push({ level: 'warning', code: 'missing-image', message: `image "${im}" not found in ${opts.baseDir}`, path: im })
   return {
     version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(opts.layout && { layout: opts.layout }), ...(dir && { direction: dir }), ...(loop && { loop: true as const }),
-    poster: src.poster ?? Math.round(end), scene, cursor: { start, ...(src.cursors && { named: Object.fromEntries(Object.entries(src.cursors).map(([k, v]) => [k, { color: v.color, label: v.label ?? k }])) }) }, tracks, cues, diagnostics,
+    poster: src.poster ?? Math.round(end), scene, ...(holds.length && { holds }), cursor: { start, ...(src.cursors && { named: Object.fromEntries(Object.entries(src.cursors).map(([k, v]) => [k, { color: v.color, label: v.label ?? k }])) }) }, tracks, cues, diagnostics,
     ...(audio.length && { audio: audio.sort((a, b) => a.t - b.t) }),
   }
 }

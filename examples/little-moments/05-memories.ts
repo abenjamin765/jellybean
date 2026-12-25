@@ -1,8 +1,8 @@
 // Little Moments 05 — "A thousand little memories" (a photo-library moment). 12 s.
 // One photograph fills the screen. The camera pulls away: it joins a day, the day a month, the months three years,
 // a thousand pictures in order. One of them catches the light; the camera travels back through the collection until
-// that memory fills the screen. One quiet piano note. Every picture is drawn here; none is a photograph.
-import { at, cursor, group, parallel, path, production, rect, set, sound, text } from '../../src/author'
+// that memory fills the screen. One quiet piano note. The pictures are stock photographs (Pexels).
+import { at, cursor, group, image, parallel, production, rect, set, sound, text } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Cue, Ease, Node } from '../../src/model'
 import { W, H, note, sign, signature } from './common'
@@ -16,44 +16,18 @@ const T = 200, G = 4, COLS = 48, ROWS = 7
 const YEAR_H = ROWS * (T + G) + 420, LEFT = 0, TOP = 0
 const YEARS = [2023, 2024, 2025]
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-// seasonal light: winter blue-grey, spring green, summer warm, autumn amber
-const SEASON = [['#c9d6e3', '#8aa1b8', '#eef2f6'], ['#cfe5c8', '#7fae7a', '#f5ecd8'], ['#ffd9a3', '#4fa3c7', '#f2c27c'], ['#f0b67a', '#a8613a', '#e9d2b4']]
+// each tile is a photograph (Pexels, see photos/CREDITS.md), small copies in photos/t; the season picks from its own set
+const P = 'examples/little-moments/photos/'
+const SEASON = [
+  ['m-snow', 'm-snow2', 'm-latte', 'm-rain', 'm-rain2', 'm-fire', 'candle1', 'fairy1', 'stove1', 'lamp3'], // winter
+  ['m-flowers', 'm-flowers2', 'm-straw', 'm-bike', 'm-bike2', 'green', 'nook', 'court', 'lemon', 'm-latte2'], // spring
+  ['m-lake', 'm-lake2', 'm-dog', 'm-dogs', 'm-sail', 'm-umbrella', 'ocean', 'van1', 'lis1', 'lis2'], // summer
+  ['m-leaves', 'm-leaves2', 'm-fire2', 'cabin4', 'nook4', 'lib2', 'pend3', 'stove2', 'cabin1', 'ocean2'], // autumn
+]
 const season = (m: number) => SEASON[Math.floor(((m + 1) % 12) / 3)]
-const R = (x: number, y: number, w: number, h: number, fill: string, o: Partial<Node> = {}) => rect({ x, y, width: w, height: h, fill, ...o })
-
-/** A small picture, drawn in a 200 px square: one of a few kinds, tinted by its season. */
-function tile(m: number, k: number): Node[] {
-  const [a, b, c] = season(m), kind = Math.floor(rnd() * 6), j = rnd()
-  switch (kind) {
-    case 0: return [R(0, 0, T, T, a), R(0, T * (0.55 + 0.1 * j), T, T, b), R(T * (0.2 + 0.5 * j), T * 0.2, 36, 36, c, { radius: 18 })] // horizon
-    case 1: return [R(0, 0, T, T, b), R(T * 0.3, T * 0.25, T * 0.4, T * 0.5, c, { radius: T * 0.2 }), R(T * 0.38, T * 0.12, T * 0.24, T * 0.24, a, { radius: T * 0.12 })] // portrait
-    case 2: return [R(0, 0, T, T, c), R(T * 0.15, T * 0.15, T * 0.7, T * 0.7, '#ffffff', { radius: T * 0.35 }), R(T * 0.3, T * 0.3, T * 0.4, T * 0.4, a, { radius: T * 0.2 })] // a plate, from above
-    case 3: return [R(0, 0, T, T, '#2a2f3a'), ...[0, 1, 2].map((i) => R(T * (0.1 + 0.3 * i), T * (0.35 - 0.1 * (i % 2)), T * 0.22, T * 0.65, '#3d4554')), R(T * 0.62, T * 0.45, 10, 10, a, { radius: 5 })] // town at night
-    case 4: return [R(0, 0, T, T, a), ...[0, 1, 2, 3].map((i) => R(T * (0.08 + 0.23 * i), T * (0.4 + 0.15 * ((i + k) % 2)), T * 0.18, T * 0.6, b, { radius: T * 0.09 }))] // trees
-    default: return [R(0, 0, T, T, c), R(0, T * 0.7, T, T * 0.3, b), R(T * 0.55, T * 0.42, T * 0.2, T * 0.3, a, { radius: 6 })] // a room
-  }
-}
-
-// The opening memory: an evening at the sea, two small figures on the sand.
-const SEA: Node[] = [
-  R(0, 0, T, T * 0.5, '#f5b48a'), R(0, 0, T, T * 0.3, '#e88a7a', { opacity: 0.55, blur: 8 }),
-  R(T * 0.38, T * 0.32, T * 0.24, T * 0.24, '#ffe3b0', { radius: T * 0.12, blur: 1.5 }), R(T * 0.25, T * 0.3, T * 0.5, T * 0.3, '#ffd59a', { radius: T * 0.15, opacity: 0.4, blur: 10 }),
-  R(0, T * 0.5, T, T * 0.22, '#6f8fb3'), R(T * 0.3, T * 0.5, T * 0.4, 3, '#ffe3b0', { opacity: 0.8 }), R(T * 0.4, T * 0.56, T * 0.2, 2, '#ffe3b0', { opacity: 0.6 }),
-  R(0, T * 0.72, T, T * 0.28, '#e9c9a1'), R(0, T * 0.72, T, 5, '#f6e4cc', { opacity: 0.8 }),
-  // two figures walking, hand in hand (silhouettes)
-  path({ x: T * 0.42, y: T * 0.545, width: 40, height: 44, fill: '#3b2f33', d:
-    'M6 0a4.6 4.6 0 1 1 0 9.2A4.6 4.6 0 0 1 6 0ZM2 11h8l2 10 7 3-1 2-8-2-1 6 3 14h-3l-4-12-2 12H0l1-15-1-8Z' }),
-  path({ x: T * 0.5, y: T * 0.575, width: 30, height: 38, fill: '#3b2f33', d:
-    'M15 0a4 4 0 1 1 0 8a4 4 0 0 1 0-8ZM11 9.5h8l3 9-1 6 1 12h-3l-2-10-2 10h-3l1-13-4 1-6-1 1-2 6 0Z' }),
-]
-// The memory that catches the light: a birthday candle in a dark room.
-const CAKE: Node[] = [
-  R(0, 0, T, T, '#231c1a'), R(T * 0.15, T * 0.1, T * 0.7, T * 0.7, '#f6b25a', { radius: T * 0.35, opacity: 0.45, blur: 22 }),
-  R(T * 0.22, T * 0.58, T * 0.56, T * 0.22, '#f3e2cf', { radius: 10 }), R(T * 0.22, T * 0.58, T * 0.56, 10, '#e7a7b0', { radius: 5 }),
-  R(T * 0.1, T * 0.8, T * 0.8, 6, '#5a463c', { radius: 3 }),
-  R(T * 0.485, T * 0.42, 6, T * 0.16, '#a6d1e6', { radius: 2 }), R(T * 0.47, T * 0.33, 12, 20, '#ffd27a', { radius: 6, blur: 1 }), R(T * 0.475, T * 0.36, 7, 10, '#fff3d1', { radius: 3.5 }),
-  R(T * 0.12, T * 0.38, 22, 22, '#3a2c28', { radius: 11 }), R(T * 0.74, T * 0.36, 26, 26, '#3a2c28', { radius: 13 }),
-]
+const tile = (m: number) => { const l = season(m); return [image({ src: `${P}t/${l[Math.floor(rnd() * l.length)]}.jpg`, width: T, height: T })] }
+const SEA = [image({ src: P + 'm-beach.jpg', width: T, height: T })] // the opening memory: a day at the sea
+const CAKE = [image({ src: P + 'm-cake.jpg', width: T, height: T })] // the one that catches the light: a birthday
 
 const HERO = { y: 2, m: 7, c: 1, r: 3 } // Aug 2025
 const LIGHT = { y: 1, m: 11, c: 2, r: 5 } // Dec 2024
@@ -66,7 +40,7 @@ YEARS.forEach((yr, y) => {
     for (let c = 0; c < 4; c++) for (let r = 0; r < ROWS; r++) {
       const p = at_(y, m, c, r), hero = y === HERO.y && m === HERO.m && c === HERO.c && r === HERO.r, light = y === LIGHT.y && m === LIGHT.m && c === LIGHT.c && r === LIGHT.r
       tiles.push(rect({ id: hero ? 'hero' : light ? 'light' : `t${y}_${m}_${c}_${r}`, x: p.x, y: p.y, width: T, height: T, clip: true, fill: '#eee' },
-        ...(hero ? SEA : light ? CAKE : tile(m, c + r))))
+        ...(hero ? SEA : light ? CAKE : tile(m))))
     }
   })
 })

@@ -337,6 +337,40 @@
           "additionalProperties": false,
           "properties": {
             "action": {
+              "const": "hold",
+              "type": "string"
+            },
+            "duration": {
+              "$ref": "#/definitions/Ms"
+            },
+            "sound": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Sound"
+                },
+                {
+                  "items": {
+                    "$ref": "#/definitions/Sound"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": [
+            "action",
+            "duration",
+            "target"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
               "const": "drag",
               "type": "string"
             },

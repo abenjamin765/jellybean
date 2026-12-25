@@ -374,6 +374,7 @@ photography. So the engine changed first, then all twelve films were shot again 
   03's camera jumped 10 px at its hand-off.
 - **Morphs started from the slot.** A morph's destination began at its partner's layout box, ignoring any
   translation the partner carried. 09's lifted tile snapped back 150 px as the drop began.
+- **Depth reordered things that touched.** Layers at the same z were drawn in the order their tracks were written, not the order of the scene.
 - **Pops were invisible until someone watched.** A fill set without a duration (04's picture band), a fade with an
   `out` ease (10's sky: 15 % of the change in its first frame), a card appearing in depth (06): each is one frame,
   easy to miss on a contact sheet.
@@ -404,6 +405,9 @@ photography. So the engine changed first, then all twelve films were shot again 
   size. Jank: a few low scores from tiny tiles shimmering under a fast pull; nothing pops.
 - **06** Rethought for photographs (depth, final render): the listing's photo turns out to be a stack of four; the
   camera swings round them and the top ones lift off one by one (the cabin, the stove, the room, the night sky).
+  The jank report caught a 0.34 jump at 4.6 s: before the stack parts all four photos sit at z 0, and the depth
+  renderer drew equal-z layers in track order, so the bottom photo showed until they separated. Equal z now keeps
+  the scene's paint order, as the flat render does.
 - **07** The cursor holds the heading from the moment it reaches it, while it floats and while it's carried; it
   waits for the fado item to land before going to it, and holds it up the list. The picture block is a photograph.
 - **08** The artwork is a photograph (light trails). No changes to the motion.

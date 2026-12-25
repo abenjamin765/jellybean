@@ -62,15 +62,14 @@ const picture = parallel(
     at(500 + i * 110, set(`page.bank.${k}`, 'scale', 1, { duration: 500, ease: bounce }), set(`page.bank.${k}`, 'opacity', 1, { duration: 200 }), sound(note('pop', 7 + i * 2, 0.25))))),
   at(1500, cursor.show({ duration: 200 }), cursor.move('page.bank.cafe', { duration: 800 })),
   // 0:02 picked up: the tile lifts
-  at(PICK, set('cursor', 'press', 1, { duration: 90 }), set('page.bank.cafe', 'scale', 1.08, { duration: 220, ease: 'out' }), set('page.bank.cafe', 'ty', -16, { duration: 220, ease: 'out' }), sound(note('tick', 4, 0.6))),
+  at(PICK, cursor.hold('page.bank.cafe', GO - PICK), set('cursor', 'press', 1, { duration: 90 }), set('page.bank.cafe', 'scale', 1.08, { duration: 220, ease: 'out' }), set('page.bank.cafe', 'ty', -16, { duration: 220, ease: 'out' }), sound(note('tick', 4, 0.6))),
   // …it starts toward the gap, and hesitates
-  at(PICK + 300, set('page.bank.cafe', 'ty', -150, { duration: 600, ease: [0.3, 0, 0.2, 1] }), set('page.bank.cafe', 'tx', -40, { duration: 600, ease: [0.3, 0, 0.2, 1] }),
-    set('cursor', 'y', 600 - 150, { duration: 600, ease: [0.3, 0, 0.2, 1] })),
+  at(PICK + 300, set('page.bank.cafe', 'ty', -150, { duration: 600, ease: [0.3, 0, 0.2, 1] }), set('page.bank.cafe', 'tx', -40, { duration: 600, ease: [0.3, 0, 0.2, 1] })),
   at(PICK + 1000, sequence(set('page.bank.cafe', 'tx', -30, { duration: 160 }), set('page.bank.cafe', 'tx', -46, { duration: 200 }), set('page.bank.cafe', 'tx', -40, { duration: 160 }))),
   // 0:04 …then commits: it drops into the gap, and the check button wakes up
   at(GO, morph('page', 'pageB', { duration: 700, ease: bounce }),
     set('page.bank.cafe', 'tx', 0, { duration: 700, ease: [0.3, 0, 0.2, 1], interrupt: true }), set('page.bank.cafe', 'ty', 0, { duration: 700, ease: [0.3, 0, 0.2, 1], interrupt: true }), set('page.bank.cafe', 'scale', 1, { duration: 700 })),
-  at(GO, cursor.move('pageB.sentence.cafe', { duration: 650 })),
+  at(GO, cursor.hold('pageB.sentence.cafe', LAND - GO)), // the fingertip stays on the tile all the way in
   at(LAND, set('cursor', 'press', 0, { duration: 120 }), sound([note('thock', 0, 0.6), note('pop', 12, 0.3)]),
     set('check', 'fill', C.teal, { duration: 250 }), set('check.label', 'fill', '#ffffff', { duration: 250 })),
   // 0:05 check… and a held breath

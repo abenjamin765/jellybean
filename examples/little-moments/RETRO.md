@@ -354,3 +354,65 @@ the depth renderer (02, 06 and 12). Engine tests grew from 195 to 219.
 
 **Still open:** a beat grid; blend modes; extrusion; centre-anchored resizes; a warning for animating a morph's
 source; a camera that can aim at a raised point; per-cursor eases; named cursors in the depth HUD.
+
+# The re-shoot
+
+After the first cut, the notes were: things came apart from the cursor during camera moves, some interactions felt
+unnatural, some UI flickered or disappeared, some transitions were jagged, and drawn pictures stood in for
+photography. So the engine changed first, then all twelve films were shot again in order, with stock photographs
+(Pexels, credited in `photos/CREDITS.md`) wherever a film shows a photo or a product image.
+
+## What was wrong, and why
+
+- **Carried things drifted off the cursor.** Every carry (07's heading, 09's tile, 11's card) was two moves written
+  separately: the item on one curve, the cursor on another (the cursor's own move even arcs). They start and end
+  together and part in between. Worse, `cursor.move` aimed at a node's layout slot, not where it was drawn, so a
+  fragment floating 400 px from its slot was aimed at the slot.
+- **Hand-offs stopped dead.** When a move took over a running one (an interrupt, a camera fit replacing another),
+  it started from where the first had got to, but from rest: the motion stopped and started again in one frame.
+  The camera was worse: the new move started from the raw tracks, not from the zoom-corrected view on screen, so
+  03's camera jumped 10 px at its hand-off.
+- **Morphs started from the slot.** A morph's destination began at its partner's layout box, ignoring any
+  translation the partner carried. 09's lifted tile snapped back 150 px as the drop began.
+- **Pops were invisible until someone watched.** A fill set without a duration (04's picture band), a fade with an
+  `out` ease (10's sky: 15 % of the change in its first frame), a card appearing in depth (06): each is one frame,
+  easy to miss on a contact sheet.
+
+## Engine changes
+
+- **`cursor.hold(target, ms)`**: for that span the cursor goes wherever the node goes (a morph, a lift, the
+  camera), keeping the offset it had when it took hold, and it's let go where the node took it.
+- **Hand-offs keep their speed.** A move that takes over a running one leaves at that move's speed (a Hermite term
+  on top of its ease), and a camera hand-off starts from what was on screen.
+- **The cursor aims where things are drawn**: `move` and `click` add the target's (and its ancestors')
+  translation, at the moment the cursor arrives.
+- **Morphs start where things are drawn**: the partner's translation is carried into the destination's first box.
+- **A jank report on every MP4**: the frames that change at least four times more than the frames around them
+  (ffmpeg's scene score), as `jank` in the export report. It found every pop above.
+
+## Per film
+
+- **01** Covers are photographs (the sea at dusk, a greenhouse); the room takes their colours. The new cover now
+  fades in over the old one instead of both fading at once, so there's no dip. Jank: none.
+- **02** Unchanged picture (a map is drawn by nature); it gains the smoother camera hand-offs.
+- **03** Every pin is a photograph: interiors, lamps, candles, lights. The camera hand-off between the two fits
+  jumped (the raw-track bug); now continuous. Jank: none (was one).
+- **04** The picture Ren drops in is a photograph that fades and settles in (it was a grey band that popped); the
+  sun and hills became two labels. Mika now grabs the rectangle's corner and the corner stays under the arrow
+  (same start, length and ease as the relayout). Jank: one small score, the selection fading.
+- **05** A thousand photographs, ten per season, as small copies; the opening memory and the birthday are full
+  size. Jank: a few low scores from tiny tiles shimmering under a fast pull; nothing pops.
+- **06** Rethought for photographs (depth, final render): the listing's photo turns out to be a stack of four; the
+  camera swings round them and the top ones lift off one by one (the cabin, the stove, the room, the night sky).
+- **07** The cursor holds the heading from the moment it reaches it, while it floats and while it's carried; it
+  waits for the fado item to land before going to it, and holds it up the list. The picture block is a photograph.
+- **08** The artwork is a photograph (light trails). No changes to the motion.
+- **09** The fingertip holds the tile from pick-up to drop, and the drop starts where the tile is (it snapped back
+  150 px before). Jank: one low score, the sheet arriving.
+- **10** The sky's fade was an `out` ease: a flash in its first frame. Now `inOut`, longer. Jank: none (was one).
+- **11** The cursor holds the card through the lift and the whole trip (it arced away mid-move). Two covers are
+  photographs.
+- **12** The post is a photograph (lemon trees under shuttered windows); the likes line is aligned with the rest.
+
+**Still open:** a beat grid; blend modes; extrusion; per-cursor holds for named cursors (04 matches eases by hand);
+a jank check that names the node that popped, not just the time.

@@ -1,8 +1,8 @@
 // Little Moments 07 — "Everything finds its place" (a block-editor moment). 12 s.
 // Fragments of a page float apart: text, a picture, checkboxes, half a thought. A cursor catches one and sets it in
 // place; the rest respond and assemble into a page. One block moves; the others make room. Then silence.
-// The page and its contents are invented.
-import { at, column, cursor, group, morph, parallel, path, production, rect, row, set, sound, text } from '../../src/author'
+// The page is invented; the picture is a stock photograph (Pexels).
+import { at, column, cursor, group, image, morph, parallel, path, production, rect, row, set, sound, text } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Node } from '../../src/model'
 import { W, H, note, sign, signature } from './common'
@@ -20,9 +20,7 @@ const todo = (key: string, label: string, done = false) => blk(key,
     states: { on: { '': { fill: C.check, stroke: C.check }, tick: { opacity: 1 } } } },
     path({ id: 'tick', x: 4, y: 5, width: 16, height: 14, d: 'M2 7.5L6 11.5L14 3', stroke: '#ffffff', strokeWidth: 2.6, opacity: done ? 1 : 0 })),
   t('label', label, 24, 400, C.ink))
-const picture = blk('pic', rect({ id: 'img', width: PW - 26, height: 200, radius: 10, clip: true, fill: C.tile2 },
-  ...Array.from({ length: 16 * 4 }, (_, i) => { const x = (i % 16) * 50, y = Math.floor(i / 16) * 50, k = (i * 7 + Math.floor(i / 16)) % 4
-    return rect({ x: x + 4, y: y + 4, width: 42, height: 42, radius: k === 0 ? 21 : 3, fill: [C.tile1, C.tile2, C.tile3, '#ffffff'][k], stroke: C.tile1, strokeWidth: k === 1 ? 2 : 0 }) })))
+const picture = blk('pic', image({ id: 'img', width: PW - 26, height: 220, radius: 10, src: 'examples/little-moments/photos/lis1.jpg' })) // a stock photograph (Pexels)
 const blocks = (o: 'a' | 'b') => [
   blk('h1', t('text', 'Weekend in Lisbon', 56, 700)),
   blk('p', t('text', 'Three slow days of trams, tiles and long lunches.', 24, 400, C.muted)),
@@ -63,21 +61,21 @@ const picture_ = parallel(
   at(0, set('page.h1', 'tx', CHAOS.h1[0] + 20, { duration: 2400, ease: 'linear' }), set('page.h1', 'ty', CHAOS.h1[1] - 14, { duration: 2400, ease: 'linear' })),
   // 0:02–0:05 the cursor catches the heading and carries it to the top
   at(900, cursor.show({ duration: 250 }), cursor.move('page.h1.text', { duration: 1100 })),
-  at(2000, set('page.h1.grip', 'opacity', 1, { duration: 150 }), sound(note('tick', -4, 0.5))),
+  // from the moment it's under the cursor, the cursor stays with it: while it still floats, while it's carried
+  at(2000, cursor.hold('page.h1', 1600), set('page.h1.grip', 'opacity', 1, { duration: 150 }), sound(note('tick', -4, 0.5))),
   at(2300, set('cursor', 'press', 1, { duration: 90 }), sound(note('tap', -2, 0.6))),
   at(2400, set('page.h1', 'tx', 0, { duration: 1200, ease: [0.4, 0, 0.2, 1] }), set('page.h1', 'ty', 0, { duration: 1200, ease: [0.4, 0, 0.2, 1] }),
-    set('page.h1', 'scale', 1, { duration: 1200, ease: [0.4, 0, 0.2, 1] }), set('page.h1', 'opacity', 1, { duration: 400 }),
-    set('cursor', 'x', PX + 160 - 0, { duration: 1200, ease: [0.4, 0, 0.2, 1] }), set('cursor', 'y', 160, { duration: 1200, ease: [0.4, 0, 0.2, 1] })),
+    set('page.h1', 'scale', 1, { duration: 1200, ease: [0.4, 0, 0.2, 1] }), set('page.h1', 'opacity', 1, { duration: 400 })),
   at(3600, set('cursor', 'press', 0, { duration: 120 }), set('page.h1.grip', 'opacity', 0, { duration: 300 }), sound([note('thock', 0, 0.6), note('keys', 12, 0.35, { wet: 0.5 })])),
   // 0:05–0:09 the rest respond, and assemble
   ...ORDER.map((k, i) => at(4300 + i * 190, settle(k, 1200), sound(note('keys', [14, 16, 19, 21, 23, 24, 26, 28][i], 0.22, { wet: 0.5, pan: i % 2 ? 0.3 : -0.3 })))),
   at(4000, sound([note('pad', 0, 0.45, { ms: 4800 }), note('pad', 7, 0.35, { ms: 4800 }), note('pad', 12, 0.25, { ms: 4800 })])),
-  at(4000, cursor.move('page.fado.label', { duration: 2700 })),
+  at(5900, cursor.move('page.fado.label', { duration: 900 })), // it waits for the block to land, then goes to it
   // one block moves (the last to-do goes to the top of the list, ticked); its neighbours make room
   at(6900, set('page.fado.grip', 'opacity', 1, { duration: 150 })),
   at(7100, set('cursor', 'press', 1, { duration: 90 }), sound(note('tap', 0, 0.6))),
   at(7200, morph('page', 'pageB', { duration: 900, ease: [0.3, 0, 0.1, 1] }), sound(note('swell', 0, 0.25, { ms: 700 }))),
-  at(7200, cursor.move('pageB.fado.label', { duration: 900 })),
+  at(7200, cursor.hold('pageB.fado', 950)), // the block goes up the list and the cursor with it
   at(8150, set('cursor', 'press', 0, { duration: 120 }), sound([note('thock', 2, 0.5), note('keys', 19, 0.3, { wet: 0.5 }), note('keys', 24, 0.22, { wet: 0.5, delay: 90 })])),
   at(8400, cursor.hide({ duration: 600 })),
   // 0:09–0:12 the page rests, in silence

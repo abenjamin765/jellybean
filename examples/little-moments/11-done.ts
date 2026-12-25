@@ -1,7 +1,7 @@
 // Little Moments 11 — "Done" (a task-board moment). 12.5 s.
 // A card is picked up: it lifts and casts a soft shadow. The camera follows it across the board while the other cards
-// make room. It lands in Done, a check appears, and the whole board exhales. The board and its cards are invented.
-import { camera, column, cursor, group, morph, parallel, path, production, rect, row, sequence, set, sound, text } from '../../src/author'
+// make room. It lands in Done, a check appears, and the whole board exhales. The board and its cards are invented; two covers are stock photographs (Pexels).
+import { camera, column, cursor, group, image, morph, parallel, path, production, rect, row, sequence, set, sound, text } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Node, Sound } from '../../src/model'
 import { W, H, at, note, sign, signature } from './common'
@@ -15,7 +15,8 @@ type Card = { key: string; title: string; chips: string[]; who: string; date?: s
 const avatar = (who: string) => rect({ width: 28, height: 28, radius: 14, fill: who })
 const card = (c: Card, done = false) => column({ id: c.key, key: c.key, kind: 'rect', width: LW - 28, pad: [14, 16, 14, 16], gap: 10, radius: 12, fill: C.card,
   shadow: { y: 1, blur: 3, color: C.shadow, opacity: 0.16 } },
-  ...(c.cover ? [rect({ id: 'cover', width: LW - 60, height: 96, radius: 8, fill: `linear(135deg, ${c.cover.join(', ')})` })] : []),
+  ...(c.cover ? [c.cover.length === 1 ? image({ id: 'cover', width: LW - 60, height: 96, radius: 8, src: `examples/little-moments/photos/${c.cover[0]}.jpg` })
+    : rect({ id: 'cover', width: LW - 60, height: 96, radius: 8, fill: `linear(135deg, ${c.cover.join(', ')})` })] : []),
   row({ id: 'chips', gap: 6 }, ...c.chips.map((fill, i) => rect({ id: `chip${i}`, width: 44, height: 8, radius: 4, fill }))),
   text({ id: 'title', text: c.title, font: { size: 21, weight: 500 }, fill: C.ink }),
   row({ id: 'foot', gap: 10, align: 'center' }, avatar(c.who), ...(c.date ? [text({ id: 'date', text: c.date, font: { size: 15, weight: 500 }, fill: C.muted })] : []),
@@ -27,9 +28,9 @@ const list = (key: string, title: string, cards: Node[]) => column({ id: key, ke
 
 const VAN: Card = { key: 'van', title: 'Book the van', chips: [C.amber, C.sky], who: '#e8a07a', date: 'Fri 12' }
 const DOING: Card[] = [{ key: 'darkroom', title: 'Pack the darkroom', chips: [C.violet], who: '#7aa6e8', date: 'Thu 11' }, { key: 'measure', title: 'Measure the new space', chips: [C.sky], who: '#e8a07a' }]
-const DONE: Card[] = [{ key: 'space', title: 'Find a new space', chips: [C.sage], who: '#7aa6e8', cover: ['#f6c89f', '#e88f7a'] }, { key: 'lease', title: 'Sign the lease', chips: [C.sage, C.rose], who: '#b48ae0' }, { key: 'neighbours', title: 'Tell the neighbours', chips: [C.rose], who: '#e8a07a' }]
+const DONE: Card[] = [{ key: 'space', title: 'Find a new space', chips: [C.sage], who: '#7aa6e8', cover: ['nook7'] }, { key: 'lease', title: 'Sign the lease', chips: [C.sage, C.rose], who: '#b48ae0' }, { key: 'neighbours', title: 'Tell the neighbours', chips: [C.rose], who: '#e8a07a' }]
 const board = (moved: boolean) => row({ id: moved ? 'boardB' : 'board', x: BX, y: BY, gap: GAP, align: 'start', hidden: moved },
-  list('ideas', 'Ideas', [card({ key: 'plants', title: 'A wall of plants?', chips: [C.sage], who: '#b48ae0' }), card({ key: 'neon', title: 'Neon sign for the door', chips: [C.rose], who: '#7aa6e8', cover: ['#3b3363', '#e05f8f'] }), card({ key: 'night', title: 'Open studio night', chips: [C.violet, C.amber], who: '#e8a07a', date: 'May 3' })]),
+  list('ideas', 'Ideas', [card({ key: 'plants', title: 'A wall of plants?', chips: [C.sage], who: '#b48ae0' }), card({ key: 'neon', title: 'Neon sign for the door', chips: [C.rose], who: '#7aa6e8', cover: ['neon2'] }), card({ key: 'night', title: 'Open studio night', chips: [C.violet, C.amber], who: '#e8a07a', date: 'May 3' })]),
   list('todo', 'To do', [card({ key: 'shelves', title: 'Order shelving', chips: [C.amber], who: '#7aa6e8', date: 'Wed 10' }), card({ key: 'boxes', title: 'Label the boxes', chips: [C.sky], who: '#b48ae0' }), card({ key: 'lights', title: 'Hang the lights', chips: [C.violet], who: '#e8a07a' })]),
   list('doing', 'Doing', moved ? DOING.map((c) => card(c)) : [card(VAN), ...DOING.map((c) => card(c))]),
   list('review', 'Review', [card({ key: 'plan', title: 'Floor plan, v3', chips: [C.sky, C.amber], who: '#7aa6e8', cover: ['#dfe9f5', '#9fc0e8'] }), card({ key: 'swatches', title: 'Paint swatches', chips: [C.rose], who: '#b48ae0', date: 'Tue 9' })]),
@@ -60,10 +61,10 @@ const picture = parallel(
   set('world', 'opacity', 0), at(0, set('world', 'opacity', 1, { duration: 700, ease: 'out' })),
   // 0:01 the card is picked up: it lifts off the list and casts a soft shadow
   at(900, cursor.show({ duration: 200 }), cursor.move('board.van.title', { duration: 900 })),
-  at(PICK, set('cursor', 'press', 1, { duration: 90 }), lift('board.van', true, 320), sound([note('tick', 2, 0.6), note('swell', -7, 0.15, { ms: 300 })])),
+  at(PICK, cursor.hold('board.van', MOVE - PICK), set('cursor', 'press', 1, { duration: 90 }), lift('board.van', true, 320), sound([note('tick', 2, 0.6), note('swell', -7, 0.15, { ms: 300 })])),
   // 0:02 the camera follows it across the board; Doing closes up, Done makes room
   at(MOVE, morph('board', 'boardB', { duration: TRAVEL, ease: travel }), set('camera', 'cx', DONE_X, { duration: TRAVEL, ease: travel }),
-    cursor.move('boardB.van.title', { duration: TRAVEL }), sound([note('swell', 0, 0.22, { ms: TRAVEL - 200 }), note('pad', 2, 0.18, { ms: TRAVEL + 600 })])),
+    cursor.hold('boardB.van', TRAVEL), sound([note('swell', 0, 0.22, { ms: TRAVEL - 200 }), note('pad', 2, 0.18, { ms: TRAVEL + 600 })])),
   at(MOVE, lift('boardB.van', true, 0)),
   at(LAND - 350, lift('boardB.van', false, 350)),
   // 0:04.5 it lands in Done; a check

@@ -63,7 +63,7 @@ const picture = parallel(
   at(ENTER, set('field.caret', 'opacity', 1), sound(note('thock', -3, 0.5))),
   // 0:03.4 the field becomes a horizon; the atmosphere rises around it
   at(HORIZON, state('field.pill', 'horizon', { duration: 1100 }), set('field.icon', 'opacity', 0, { duration: 300 }), set('field.caret', 'opacity', 0, { duration: 200 }),
-    set('sky', 'opacity', 1, { duration: 800, ease: 'out' }), set('camera', 'zoom', 1, { duration: 2000, ease: [0.4, 0, 0.2, 1] }),
+    set('sky', 'opacity', 1, { duration: 1100, ease: 'inOut' }), set('camera', 'zoom', 1, { duration: 2000, ease: [0.4, 0, 0.2, 1] }),
     sound([note('swell', -12, 0.35, { ms: 1200 }), note('pad', 2, 0.4, { ms: 4200, delay: 600 }), note('pad', 9, 0.3, { ms: 4200, delay: 600 }), note('pad', 14, 0.22, { ms: 4200, delay: 600 })])),
   // 0:03.7 the letters lift away as particles of light
   at(LIFT, set('field.q', 'opacity', 0), set('field.qs', 'opacity', 1)),

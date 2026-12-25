@@ -304,7 +304,9 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const inserted = new Set<string>()
     for (const [k, n] of B) {
       const to = boxes.get(n.id)?.box ?? n.box, partner = A.get(k)
-      moveBox(n.id, partner ? before.get(partner.id) : undefined, to)
+      // it starts where its partner is drawn: the partner's slot plus any translation it carries at t (a lifted tile)
+      const was = partner && before.get(partner.id), dx = partner ? shift(partner.id, 'tx', t) - shift(n.id, 'tx', t) : 0, dy = partner ? shift(partner.id, 'ty', t) - shift(n.id, 'ty', t) : 0
+      moveBox(n.id, was && { ...was, x: was.x + dx, y: was.y + dy }, to)
       if (!partner) {
         const p = parent.get(n.id)
         if (!p || !inserted.has(p.id)) fadeIn(n, t + d * 0.5)
@@ -359,10 +361,23 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     return undefined
   }
   /** Where a target is at time t: its box in the layout in effect then (at rest, after any transition). */
+  // a translation written so far (tx/ty of the node and its ancestors) at t: the cursor aims where the node is drawn, not its slot
+  const shift = (id: string, prop: 'tx' | 'ty', t: number) => {
+    let sum = 0
+    for (let p: Resolved | undefined = nodes.get(id); p; p = parent.get(p.id)) {
+      const tr = tracks[`${p.id}:${prop}`]
+      if (!tr) continue
+      const segs = tr.segments.filter((x) => x.t0 <= t).sort((a, b) => a.t0 - b.t0), s = segs.at(-1)
+      if (!s) { sum += typeof tr.base === 'number' ? tr.base : 0; continue }
+      const from = (segs.at(-2)?.to ?? tr.base) as number, to = s.to as number
+      sum += t >= s.t1 || s.ease === 'step' ? to : from + (to - from) * easeAt(s.ease, (t - s.t0) / (s.t1 - s.t0))
+    }
+    return sum
+  }
   const center = (node: Resolved, t: number, path: string) => {
     const g = geom(node, t)
     if (g.hidden) diagnostics.push({ level: 'warning', code: 'hidden-target', message: `"${node.id}" is hidden at ${Math.round(t)} ms`, path })
-    return [g.box.x + g.box.w / 2, g.box.y + g.box.h / 2]
+    return [g.box.x + g.box.w / 2 + shift(node.id, 'tx', t), g.box.y + g.box.h / 2 + shift(node.id, 'ty', t)]
   }
 
   const move = (to: number[], t: number, id: string, duration?: number, path = '') => {
@@ -473,12 +488,12 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
       }
       case 'move': {
         const node = target(cue.target, path)
-        return node ? move(center(node, t, path), t, id, cue.duration) : t
+        return node ? move(center(node, t + (cue.duration ?? 700), path), t, id, cue.duration) : t // aim where it will be on arrival
       }
       case 'click': {
         const node = target(cue.target, path)
         if (!node) return t
-        const at = move(center(node, t, path), t, id, undefined, path) + 60
+        const at = move(center(node, t + 700, path), t, id, undefined, path) + 60
         const hold = cue.hold ?? 0
         hits.push(at)
         write(A, 'press', { t0: at, t1: at + 90, to: 1, ease: 'out' }, id)

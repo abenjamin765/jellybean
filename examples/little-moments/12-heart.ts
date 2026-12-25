@@ -1,9 +1,9 @@
 // Little Moments 12 — "The little heart" (a photo-sharing moment). 12.5 s, WebGL depth.
 // A photograph in a feed. A double tap. A white heart lifts out of the picture and turns out to be an object, with
 // thickness, catching the light as the camera moves around it. Then the camera follows it home: it shrinks, turns red
-// and settles into the little heart under the photo. The post, the account and the picture are invented.
+// and settles into the little heart under the photo. The post and the account are invented; the photo is stock (Pexels).
 // Render: pnpm export examples/little-moments/12-heart.ts --mp4 --depth --out out/lm12
-import { group, parallel, path, production, rect, row, column, sequence, set, sound, text, camera } from '../../src/author'
+import { group, image, parallel, path, production, rect, row, column, sequence, set, sound, text, camera } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Cue, Node } from '../../src/model'
 import { W, H, at, note, sign, signature } from './common'
@@ -15,28 +15,19 @@ const scaleD = (d: string, k: number) => d.replace(/-?\d*\.?\d+/g, (n) => String
 // ---- the post --------------------------------------------------------------------------------------------------
 const CX = 960, CW = 600, CY0 = 110
 const PX = CX - CW / 2, PY = CY0 + 72, PS = 600 // the photo
-const photo = rect({ id: 'photo', x: PX, y: PY, width: PS, height: PS, fill: 'linear(180deg, #8fc6ff, #dcefff)', clip: true },
-  rect({ x: 0, y: 330, width: PS, height: 270, fill: 'linear(180deg, #2f6fb3, #24578f)' }),
-  rect({ x: 330, y: 360, width: 150, height: 240, radius: 75, fill: 'linear(180deg, #1b3f69, #10294a)' }),
-  rect({ x: 0, y: 545, width: PS, height: 55, fill: '#e9d7b8' }),
-  rect({ x: 0, y: 545, width: PS, height: 6, fill: '#d2bd98' }),
-  path({ x: 150, y: 250, width: 40, height: 330, d: 'M18 0C24 90 14 200 22 330L36 330C28 200 34 90 26 0Z', fill: '#7a5332' }),
-  ...[[60, 90, 170], [150, 40, 190], [220, 120, 160], [100, 170, 150], [190, 200, 140]].map(([x, y, d], i) => rect({ x, y, width: d, height: d, radius: d / 2, fill: i % 2 ? '#3f8f4a' : '#58a85c' })),
-  ...[[110, 140], [210, 110], [270, 190], [150, 230], [235, 265], [90, 215]].map(([x, y]) => rect({ x, y, width: 26, height: 30, radius: 13, fill: '#ffd23f' })),
-  path({ x: 108, y: 505, width: 120, height: 76, d: 'M0 0H120L104 76H16Z', fill: '#c8643b' }),
-  rect({ x: 420, y: 70, width: 90, height: 90, radius: 45, fill: '#fff6d6', opacity: 0.9, blur: 6 }))
+const photo = image({ id: 'photo', x: PX, y: PY, width: PS, height: PS, src: 'examples/little-moments/photos/lemon.jpg' }) // a stock photograph (Pexels)
 const icon = (id: string, d: string, o: Partial<Node> = {}) => path({ id, width: 30, height: 30, d, stroke: C.ink, strokeWidth: 2.2, fill: 'none', ...o })
 const post = column({ id: 'post', x: PX, y: CY0, width: CW, kind: 'rect', fill: C.card, radius: 18, shadow: { y: 10, blur: 40, color: '#1c1c1f', opacity: 0.08 } },
   row({ id: 'head', width: CW, height: 72, align: 'center', pad: [0, 18, 0, 18], gap: 12 },
     rect({ width: 38, height: 38, radius: 19, fill: 'linear(135deg, #ffd27a, #e8739a)' }),
-    column({ gap: 2 }, text({ text: 'marisol.draws', font: { size: 17, weight: 600 }, fill: C.ink }), text({ text: 'Ostuni', font: { size: 14, weight: 400 }, fill: C.muted }))),
+    column({ gap: 2 }, text({ text: 'marisol.walks', font: { size: 17, weight: 600 }, fill: C.ink }), text({ text: 'Ostuni', font: { size: 14, weight: 400 }, fill: C.muted }))),
   rect({ id: 'photoSlot', width: PS, height: PS, fill: 'none' }),
   row({ id: 'actions', width: CW, height: 64, align: 'center', pad: [0, 18, 0, 18], gap: 18 },
     icon('like', scaleD(HEART24, 1.25), { states: { liked: { '': { fill: C.red, stroke: C.red } } } }),
     icon('comment', 'M15 4C8 4 3 8.5 3 14c0 2.6 1.1 5 3 6.8L5 26l5.6-2.6c1.4.4 2.9.6 4.4.6 7 0 12-4.5 12-10S22 4 15 4Z'),
     icon('share', 'M4 14L26 4L18 26L14 16Z')),
-  text({ id: 'likes', text: '1,204 likes', font: { size: 17, weight: 600 }, fill: C.ink, x: 18 }),
-  row({ pad: [6, 18, 22, 18], gap: 8 }, text({ text: 'marisol.draws', font: { size: 16, weight: 600 }, fill: C.ink }), text({ text: 'the courtyard at four', font: { size: 16, weight: 400 }, fill: C.ink })))
+  row({ id: 'likesRow', pad: [0, 18, 0, 18] }, text({ id: 'likes', text: '1,204 likes', font: { size: 17, weight: 600 }, fill: C.ink })),
+  row({ pad: [6, 18, 22, 18], gap: 8 }, text({ text: 'marisol.walks', font: { size: 16, weight: 600 }, fill: C.ink }), text({ text: 'lemons, at four', font: { size: 16, weight: 400 }, fill: C.ink })))
 
 // ---- the heart: slices stacked in depth give it thickness --------------------------------------------------------
 const HS = 240, HX = CX - HS / 2, HY = PY + PS / 2 - HS / 2, N = 8, GAP = 5

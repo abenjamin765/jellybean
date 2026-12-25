@@ -1,8 +1,8 @@
 // Little Moments 08 — "That song" (a song-recognition moment). 13 s.
 // An unfamiliar song plays, far away and muffled. A single button appears and is pressed. Waves answer the music and
 // fragments of sound become visible around it. The waves draw in, a moment of stillness, then the artwork and the
-// track emerge, and the song comes into focus. Song, title, artist and artwork are invented; the music is synthesized.
-import { cursor, group, parallel, production, rect, reveal, sequence, set, sound, state, text, column } from '../../src/author'
+// track emerge, and the song comes into focus. Song, title and artist are invented, the artwork is a stock photograph (Pexels), the music is synthesized.
+import { cursor, group, image, parallel, production, rect, reveal, sequence, set, sound, state, text, column } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Cue, Node, Sound } from '../../src/model'
 import { W, H, at, note, sign, signature } from './common'
@@ -40,12 +40,7 @@ for (let j = 0; j < 8; j++) {
 // ---- the picture ----------------------------------------------------------------------------------------------
 const disc = (id: string, d: number, o: Partial<Node> = {}) => rect({ id, x: CX - d / 2, y: CY - d / 2, width: d, height: d, radius: d / 2, ...o })
 const GLYPH = [30, 54, 76, 54, 30]
-const art = group({ id: 'art', opacity: 0 },
-  rect({ x: 0, y: 0, width: CV.s, height: CV.s, fill: '#13214a' }),
-  ...Array.from({ length: 7 }, (_, i) => rect({ x: 0, y: 250 + i * 28, width: CV.s, height: 10, fill: '#24407f' })),
-  rect({ x: 150, y: 70, width: 210, height: 210, radius: 105, fill: '#f3c2a0' }),
-  rect({ x: 96, y: 128, width: 120, height: 120, radius: 60, fill: '#f8eee0' }),
-  rect({ x: 40, y: 380, width: 70, height: 6, radius: 3, fill: '#f8eee0' }))
+const art = group({ id: 'art', opacity: 0 }, image({ width: CV.s, height: CV.s, src: 'examples/little-moments/photos/neon.jpg' })) // a stock photograph (Pexels) as the artwork
 const button = rect({ id: 'button', x: CX - R, y: CY - R, width: 2 * R, height: 2 * R, radius: R, fill: C.btn, clip: true,
   states: { cover: { '': { x: CV.x, y: CV.y, width: CV.s, height: CV.s, radius: 22 }, glyph: { opacity: 0 }, art: { opacity: 1 } } } },
   group({ id: 'glyph' }, ...GLYPH.map((h, i) => rect({ id: `bar${i}`, x: R - 45 + i * 18, y: R - h / 2, width: 10, height: h, radius: 5, fill: C.ink }))),

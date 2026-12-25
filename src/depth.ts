@@ -80,11 +80,12 @@ export function depthFrame(c: Compiled, t: number, o: { href?: (src: string) => 
   pass(snap(base), 0)
   // a layer's place: its box plus its own and its ancestors' translation
   const offset = (n: Resolved) => { let tx = 0, ty = 0; for (const [id] of nodes) if (id === n.id || n.id.startsWith(`${id}.`)) { tx += num(`${id}:tx`, 0); ty += num(`${id}:ty`, 0) } return [tx, ty] }
+  const paint = new Map([...nodes.keys()].map((id, i) => [id, i])) // equal z: scene (paint) order, as in the flat render
   const ls = [...layers].map((id) => nodes.get(id)).filter((n): n is Resolved => !!n).map((n) => {
     const b = boxAt(n, v), [tx, ty] = offset(n)
     const z = num(`${n.id}:z`, n.z ?? 0), m = MARGIN + Math.max(0, z) * 1.2 // room for the layer's shadow
     return { id: n.id, z, rect: [b.x + tx - m, b.y + ty - m, b.w + 2 * m, b.h + 2 * m] as Plane['rect'], m }
-  }).sort((a, b) => a.z - b.z)
+  }).sort((a, b) => a.z - b.z || paint.get(a.id)! - paint.get(b.id)!)
   for (const l of ls) pass(l.rect, l.z, l.id)
   // the cursor rides the topmost layer under it, so it stays on what it points at when layers separate
   const cx = num('cursor:x', c.cursor.start[0]), cy = num('cursor:y', c.cursor.start[1])

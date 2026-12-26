@@ -423,7 +423,8 @@ a jank check that names the node that popped, not just the time.
 
 # The open list, closed
 
-Everything both lists above left open, built after the re-shoot. The twelve films were not touched. `examples/toolkit.ts` uses
+Everything both lists above left open, built after the re-shoot. The twelve films were not touched (02, 04 and 12 were re-shot
+afterwards, below). `examples/toolkit.ts` uses
 all of it in ten seconds; tests are in `test/toolkit.test.ts`; `docs/api.md` has the reference.
 
 - **Beat grid:** `grid(bpm)` gives times, lengths and repeats to cues and sounds alike (the one 04 and 08 each wrote by hand).
@@ -438,3 +439,19 @@ all of it in ten seconds; tests are in `test/toolkit.test.ts`; `docs/api.md` has
 - The new warning fires three times in 09: the lifted tile's settle (`tx`, `ty`, `scale`) is aimed at the word bank's tile, which the
   morph has already replaced, so those three cues do nothing. The picture is unaffected.
 - The depth renderer reused a stale overlay when only something early in it changed; named cursors would have frozen.
+
+# 02, 04 and 12 again, with the new tools
+
+- **02** Every building is a solid (`extrude`) of one of three heights, and they rise outward from the pin as the camera tilts.
+  The camera now tilts from the south, so roofs lean away and walls face us (the old tilt looked from the north, which flat
+  layers hid). Buildings on the near side of the route stay low, so the blue line is never covered. The camera aims at the
+  raised cup.
+- **04** The cursors are the engine's named ones, each with its own ease. Mika holds the rectangle's corner, pulls the real radius handle and draws the
+  button out; Ren and Mika each drop a label on the photograph and carry it to its place. Picture and music share one `grid(100)`.
+- **12** The heart is one solid path instead of eight slices, with one shadow; its walls turn red with its face. The camera aims
+  at the lifted heart (`raised`), so the hand-tuned offset is gone.
+
+**Found on the way**
+- Named cursors were visible from the first frame when their first cue was a `show`; they now stay hidden until it.
+- A town of 190 solids was slow to draw. Planes without text no longer load the fonts, layers outside the picture are skipped,
+  a solid's face keeps its texture as it rises, and its shadow is drawn at one texel per px. A close-up still went from over 40 s to 11 s.

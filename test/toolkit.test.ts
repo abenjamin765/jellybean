@@ -7,7 +7,7 @@ import { Resvg } from '@resvg/resvg-js'
 import { describe, expect, it } from 'vitest'
 import { at, camera, column, cursor, grid, group, morph, parallel, path, production, rect, set, sound, state, wait, sequence } from '../src/author'
 import { compile } from '../src/compile'
-import { depthFrame, project } from '../src/depth'
+import { depthFrame, outside, project, unproject } from '../src/depth'
 import { openDepth } from '../src/depth-export'
 import { blame, jank, renderMP4 } from '../src/export'
 import { flatten, pathLength } from '../src/pathlen'
@@ -44,8 +44,25 @@ describe('beat grid', () => {
   })
 })
 
+describe('depth layers out of the picture', () => {
+  it('are left out; ones that reach into it, even only by their height, are not', () => {
+    const cam = { cx: 200, cy: 150, zoom: 1, yaw: 0, pitch: 0 }, size: [number, number] = [400, 300]
+    expect(outside(cam, size, [420, 10, 50, 50], 0)).toBe(true)
+    expect(outside(cam, size, [390, 10, 50, 50], 0)).toBe(false)
+    expect(outside(cam, size, [-100, -100, 600, 500], 0)).toBe(false) // bigger than the picture
+    const low = { ...cam, pitch: -40 }, y = unproject(low, size, 200, 300)[1] + 10 // just below the bottom edge
+    expect(outside(low, size, [180, y, 40, 40], 0)).toBe(true)
+    expect(outside(low, size, [180, y, 40, 40], 120)).toBe(false)
+  })
+})
+
 describe('named cursors', () => {
   const cursors = { mika: { color: '#12a594', start: [20, 20] as [number, number], ease: 'linear' as const }, ren: { color: '#d43f8d', start: [300, 200] as [number, number] } }
+  it('are hidden until shown', () => {
+    const c = film(at(500, cursor.show({ who: 'mika', duration: 200 })), one(), { cursors })
+    expect(evaluate(c, 400).values['cursor.mika:opacity']).toBe(0)
+    expect(evaluate(c, 800).values['cursor.mika:opacity']).toBe(1)
+  })
   it('hold on like the main cursor does, each on its own thing, and are let go where it ended', () => {
     const two = group({ id: 'g' }, box(), rect({ id: 's', x: 10, y: 200, width: 40, height: 20, fill: '#000' }))
     const c = film(parallel(cursor.move('r', { who: 'mika', duration: 300 }), cursor.move('s', { who: 'ren', duration: 300 }),

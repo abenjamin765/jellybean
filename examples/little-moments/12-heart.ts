@@ -5,10 +5,10 @@
 // Render: pnpm export examples/little-moments/12-heart.ts --mp4 --depth --out out/lm12
 import { group, image, parallel, path, production, rect, row, column, sequence, set, sound, text, camera } from '../../src/author'
 import { INTER } from '../../src/props'
-import type { Cue, Node } from '../../src/model'
+import type { Node } from '../../src/model'
 import { W, H, at, note, sign, signature } from './common'
 
-const C = { page: '#fafafa', card: '#ffffff', ink: '#1c1c1f', muted: '#8a8a92', line: '#ececf0', red: '#f0405b', redSide: '#b8233d' }
+const C = { page: '#fafafa', card: '#ffffff', ink: '#1c1c1f', muted: '#8a8a92', line: '#ececf0', red: '#f0405b' }
 const HEART24 = 'M12 21s-7.5-4.6-9.6-9.2C.8 8.2 2.9 4 6.9 4c2.2 0 3.7 1.2 5.1 3 1.4-1.8 2.9-3 5.1-3 4 0 6.1 4.2 4.5 7.8C19.5 16.4 12 21 12 21Z'
 const scaleD = (d: string, k: number) => d.replace(/-?\d*\.?\d+/g, (n) => String(+(+n * k).toFixed(2)))
 
@@ -29,17 +29,15 @@ const post = column({ id: 'post', x: PX, y: CY0, width: CW, kind: 'rect', fill: 
   row({ id: 'likesRow', pad: [0, 18, 0, 18] }, text({ id: 'likes', text: '1,204 likes', font: { size: 17, weight: 600 }, fill: C.ink })),
   row({ pad: [6, 18, 22, 18], gap: 8 }, text({ text: 'marisol.walks', font: { size: 16, weight: 600 }, fill: C.ink }), text({ text: 'lemons, at four', font: { size: 16, weight: 400 }, fill: C.ink })))
 
-// ---- the heart: slices stacked in depth give it thickness --------------------------------------------------------
-const HS = 240, HX = CX - HS / 2, HY = PY + PS / 2 - HS / 2, N = 8, GAP = 5
+// ---- the heart: a solid --------------------------------------------------------------------------------------------
+const HS = 240, HX = CX - HS / 2, HY = PY + PS / 2 - HS / 2, THICK = 36
 const HEART = scaleD(HEART24, HS / 24)
-const slice = (i: number) => path({ id: `h${i}`, x: HX, y: HY, width: HS, height: HS, d: HEART, z: 0, opacity: 0,
-  fill: i === N - 1 ? '#ffffff' : `linear(160deg, #ffffff, ${['#d9d2e0', '#ddd6e3', '#e1dbe7', '#e6e0ea', '#eae5ee', '#eeeaf1', '#f3f0f5'][i]})` })
-const slices = Array.from({ length: N }, (_, i) => slice(i))
-const stage = group({ id: 'stage' }, group({ id: 'world' }, post, photo, ...slices), signature(C.ink))
+// (no `side`: the walls take the face's colour, darkened, so they turn red with it)
+const heart = path({ id: 'heart', x: HX, y: HY, width: HS, height: HS, d: HEART, z: 0, extrude: THICK, opacity: 0, fill: '#fbf8ff' })
+const stage = group({ id: 'stage' }, group({ id: 'world' }, post, photo, heart), signature(C.ink))
 
 // like icon centre in the laid-out card (header 72 + photo 600, actions row padded 18 at left, 64 tall)
 const LIKE = { x: PX + 18 + 15, y: CY0 + 72 + PS + 32 }
-const all = (f: (id: string, i: number) => Cue) => slices.map((_, i) => f(`h${i}`, i))
 const HC = { x: CX, y: PY + PS / 2 }
 const TAP = 1900, POP = 2150, LIFT = 2700, HOME = 5300, LAND = 7000
 const cam = (cx: number, cy: number, zoom: number, ms: number, ease: [number, number, number, number] = [0.4, 0, 0.2, 1]) =>
@@ -55,20 +53,20 @@ const picture = parallel(
     sound([note('tap', 2, 0.5), note('tap', 4, 0.5, { delay: 160 })])),
   at(POP + 200, set('cursor', 'opacity', 0, { duration: 300 })),
   // 0:02.1 a white heart pops out of the picture
-  ...all((id) => at(POP, set(id, 'opacity', 1, { duration: 80 }), sequence(set(id, 'scale', 0.2), set(id, 'scale', 1.1, { duration: 260, ease: 'out' }), set(id, 'scale', 1, { duration: 380, ease: [0.3, 1.5, 0.5, 1] })))),
+  at(POP, set('heart', 'opacity', 1, { duration: 80 }), sequence(set('heart', 'scale', 0.2), set('heart', 'scale', 1.1, { duration: 260, ease: 'out' }), set('heart', 'scale', 1, { duration: 380, ease: [0.3, 1.5, 0.5, 1] }))),
   at(POP, sound([note('pop', 7, 0.5), note('bell', 19, 0.25, { wet: 0.5, delay: 60 })])),
   // 0:02.7 …and lifts off it: an object, with thickness, turning in the light
-  ...all((id, i) => at(LIFT, set(id, 'z', 150 + i * GAP, { duration: 2300, ease: [0.3, 0, 0.2, 1] }), sequence(set(id, 'rotate', -10, { duration: 1300, ease: 'inOut' }), set(id, 'rotate', 6, { duration: 1300, ease: 'inOut' })))),
-  at(LIFT, camera.orbit({ yaw: 30, pitch: -16, duration: 2500, ease: 'inOut' }), cam(HC.x - 80, HC.y - 40, 1.9, 2500, [0.4, 0, 0.3, 1]),
+  at(LIFT, set('heart', 'z', 150 + THICK, { duration: 2300, ease: [0.3, 0, 0.2, 1] }), sequence(set('heart', 'rotate', -10, { duration: 1300, ease: 'inOut' }), set('heart', 'rotate', 6, { duration: 1300, ease: 'inOut' }))),
+  at(LIFT, camera.fit('heart', { raised: true, yaw: 30, pitch: -16, maxZoom: 1.9, duration: 2500, ease: 'inOut' }), // aimed at the heart, not at the photo under it
     sound([note('swell', -5, 0.3, { ms: 900 }), note('pad', 5, 0.35, { ms: 3400, delay: 300 }), note('pad', 9, 0.28, { ms: 3400, delay: 300 }), note('pad', 12, 0.22, { ms: 3400, delay: 300 }), note('bell', 24, 0.15, { wet: 0.7, delay: 900 }), note('bell', 28, 0.12, { wet: 0.7, delay: 1500 })])),
   // 0:05.3 the camera follows it home: it shrinks, flattens, turns red and lands in the like button
-  ...all((id, i) => at(HOME, set(id, 'tx', LIKE.x - HC.x, { duration: LAND - HOME, ease: [0.5, 0, 0.3, 1] }), set(id, 'ty', LIKE.y - HC.y, { duration: LAND - HOME, ease: [0.5, 0, 0.3, 1] }),
-    set(id, 'scale', 30 / HS, { duration: LAND - HOME, ease: [0.5, 0, 0.4, 1] }), set(id, 'z', 0, { duration: LAND - HOME, ease: [0.5, 0, 0.4, 1] }), set(id, 'rotate', 0, { duration: 900 }),
-    set(id, 'fill', i === N - 1 ? C.red : `linear(160deg, ${C.red}, ${C.redSide})`, { duration: 900, ease: 'inOut' }))),
-  at(HOME, camera.orbit({ yaw: 0, pitch: 0, duration: LAND - HOME, ease: 'inOut' }), cam(LIKE.x + 120, LIKE.y - 60, 1.35, LAND - HOME, [0.5, 0, 0.3, 1]),
+  at(HOME, set('heart', 'tx', LIKE.x - HC.x, { duration: LAND - HOME, ease: [0.5, 0, 0.3, 1] }), set('heart', 'ty', LIKE.y - HC.y, { duration: LAND - HOME, ease: [0.5, 0, 0.3, 1] }),
+    set('heart', 'scale', 30 / HS, { duration: LAND - HOME, ease: [0.5, 0, 0.4, 1] }), set('heart', 'z', 0, { duration: LAND - HOME, ease: [0.5, 0, 0.4, 1] }), set('heart', 'rotate', 0, { duration: 900 }),
+    set('heart', 'fill', C.red, { duration: 900, ease: 'inOut' })),
+  at(HOME, camera.orbit({ yaw: 0, pitch: 0, duration: LAND - HOME, ease: 'inOut' }), set('camera', 'z', 0, { duration: LAND - HOME, ease: [0.5, 0, 0.3, 1] }), cam(LIKE.x + 120, LIKE.y - 60, 1.35, LAND - HOME, [0.5, 0, 0.3, 1]),
     ...[17, 14, 12, 9, 5].map((n, i) => sound(note('pluck', n + 12, 0.22, { delay: i * 220, wet: 0.45 })))),
   // 0:07 it settles into the little red heart
-  ...all((id) => at(LAND, set(id, 'opacity', 0, { duration: 120 }))),
+  at(LAND, set('heart', 'opacity', 0, { duration: 120 })),
   at(LAND, sequence(parallel(set('post.actions.like', 'fill', C.red), set('post.actions.like', 'stroke', C.red), set('post.actions.like', 'scale', 1.4)), set('post.actions.like', 'scale', 1, { duration: 520, ease: [0.3, 1.6, 0.5, 1] })),
     set('post.likes', 'text', '1,205 likes'), sound([note('thock', 2, 0.5), note('pop', 14, 0.35), note('keys', 5, 0.3, { wet: 0.5, delay: 120 }), note('keys', 12, 0.25, { wet: 0.5, delay: 200 })])),
   at(LAND + 500, cam(CX, CY0 + 420, 1.05, 2400, [0.3, 0, 0.15, 1])),

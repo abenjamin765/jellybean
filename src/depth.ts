@@ -51,6 +51,15 @@ export function project(cam: DepthCamera, size: [number, number], [x, y, z]: [nu
   return [size[0] / 2 + dot(v, r) * k, size[1] / 2 - dot(v, u) * k]
 }
 
+/** Whether a layer (its rect, from height z down to the page) lies wholly beyond one edge of the picture: it needn't be drawn. */
+export function outside(cam: DepthCamera, size: [number, number], [x, y, w, h]: Plane['rect'], z: number): boolean {
+  const { pos, f } = basis(cam, size)
+  const ps = [x, x + w].flatMap((px) => [y, y + h].flatMap((py) => [0, z].map((pz): [number, number, number] => [px, py, pz])))
+  if (ps.some(([px, py, pz]) => dot(sub([px, -py, pz], pos), f) <= 1)) return false // reaches behind the camera
+  const on = ps.map((p) => project(cam, size, p))
+  return on.every(([sx]) => sx < 0) || on.every(([sx]) => sx > size[0]) || on.every(([, sy]) => sy < 0) || on.every(([, sy]) => sy > size[1])
+}
+
 /** The point of the z = 0 plane (world x, y down) under a screen pixel. */
 export function unproject(cam: DepthCamera, size: [number, number], sx: number, sy: number): [number, number] {
   const { pos, f, r, u, k0 } = basis(cam, size)
@@ -115,7 +124,8 @@ export function depthFrame(c: Compiled, t: number, o: { href?: (src: string) => 
   const base: [number, number, number, number] = [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) - Math.min(...xs) + 2 * pad, Math.max(...ys) - Math.min(...ys) + 2 * pad]
   const planes: Plane[] = []
   const pass = (rect: Plane['rect'], z: number, layer?: string, part?: 'face' | 'shadow', more: Partial<Plane> = {}) => {
-    const svg = renderSVG(c, f, { href: o.href, depth: { layers, view: rect, scale: scaleFor(rect[2], rect[3]), layer, ...(part && { part }) } })
+    const svg = renderSVG(c, f, { href: o.href, depth: { layers, view: rect, scale: Math.min(scaleFor(rect[2], rect[3]), part === 'shadow' ? 1 : Infinity), layer, // a solid's shadow is all blur: one texel per px is plenty
+      ...(part && { part }) } })
     planes.push({ key: hash(svg), svg, rect, z, ...more })
   }
   pass(snap(base), 0)
@@ -126,7 +136,7 @@ export function depthFrame(c: Compiled, t: number, o: { href?: (src: string) => 
     const b = boxAt(n, v), [tx, ty] = offset(n)
     const z = num(`${n.id}:z`, n.z ?? 0), m = MARGIN + Math.max(0, z) * 1.2 // room for the layer's shadow
     return { id: n.id, z, rect: [b.x + tx - m, b.y + ty - m, b.w + 2 * m, b.h + 2 * m] as Plane['rect'], m }
-  }).sort((a, b) => a.z - b.z || paint.get(a.id)! - paint.get(b.id)!)
+  }).filter((l) => !outside(camera, c.size, l.rect, l.z)).sort((a, b) => a.z - b.z || paint.get(a.id)! - paint.get(b.id)!)
   const up = new Map([...nodes.values()].flatMap((p) => p.children.map((ch) => [ch.id, p] as const)))
   for (const l of ls) {
     const n = nodes.get(l.id)!, blend = n.blend && { blend: n.blend }
@@ -135,7 +145,8 @@ export function depthFrame(c: Compiled, t: number, o: { href?: (src: string) => 
     const bottom = Math.max(0, l.z - n.extrude), chain = [n]
     for (let p = up.get(n.id); p; p = up.get(p.id)) chain.unshift(p)
     pass(l.rect, bottom, l.id, 'shadow')
-    pass(l.rect, l.z, l.id, 'face', { ...blend, walls: wallsOf(chain, v, l.z, bottom) })
+    const d = l.m - MARGIN // no shadow on the face, so no room for one: its texture is the same at any height
+    pass([l.rect[0] + d, l.rect[1] + d, l.rect[2] - 2 * d, l.rect[3] - 2 * d], l.z, l.id, 'face', { ...blend, walls: wallsOf(chain, v, l.z, bottom) })
   }
   // the cursor rides the topmost layer under it, so it stays on what it points at when layers separate
   const onto = (cx: number, cy: number): [number, number] => {

@@ -1,13 +1,13 @@
 // Little Moments 02 — "The world unfolds" (a maps moment). 12 s.
 // A search for "coffee"; a pin drops; streets draw themselves out from where it lands; blocks rise; the camera tilts
-// and the flat map is a paper city; a blue route winds to a tiny cup. The city and its look are invented.
+// and the flat map rises into a paper city, block by block outward from the pin; a blue route winds to a tiny cup. The city and its look are invented.
 // Render (depth): pnpm export examples/little-moments/02-unfolds.ts --mp4 --depth --out out/lm02
 import { at, camera, cursor, group, parallel, path, production, rect, row, sequence, set, sound, text, type, withSound } from '../../src/author'
 import { INTER } from '../../src/props'
 import type { Cue, Node } from '../../src/model'
 import { W, H, note, sign, signature } from './common'
 
-const C = { paper: '#f3efe6', block: '#e9e3d6', street: '#ffffff', roof: '#f8f5ee', wall: '#d8cfbe', park: '#cfe1c4', water: '#bdd8e6',
+const C = { paper: '#f3efe6', block: '#e9e3d6', street: '#ffffff', roof: '#f8f5ee', wall: '#d8cfbe', side: '#f0e7d8', park: '#cfe1c4', water: '#bdd8e6',
   route: '#3478f6', pin: '#ef5a3c', ink: '#2b2722', muted: '#8f877b', cup: '#5b3a29' }
 const PX = 960, PY = 560 // where the pin lands
 const GX = 190, GY = 150 // street spacing
@@ -54,9 +54,12 @@ for (const c of COLS) for (const r of ROWS) {
     lots.push({ x: x + ins, y: y + ins, w: w - 2 * ins, h: h - 2 * ins, d: Math.hypot(x + w / 2 - PX, y + h / 2 - PY), kind })
   }
 }
-// buildings: 1–3 per lot, in height bands (each band is one depth layer with wall slices under its roofs)
-const BANDS = [26, 48, 74]
-const bands: Node[][] = BANDS.map(() => [])
+// buildings: 1–2 per lot, each a solid of one of three heights; they lie flat (z 0) until the tilt
+const HEIGHTS = [26, 48, 74]
+// …except along the near side of the route, where they stay low so the blue line is never hidden
+const FRONT = [[PY - 0.5 * GY, PX, PX + 1.5 * GX], [PY - 1.5 * GY, PX + 1.5 * GX, PX + 2.5 * GX]]
+const front = (L: Lot) => FRONT.some(([y, x0, x1]) => L.y > y && L.y < y + 30 && L.x + L.w > x0 && L.x < x1)
+const blocks: { node: Node; d: number; h: number }[] = []
 const ground: Node[] = []
 const pops: { id: string; d: number }[] = []
 lots.forEach((L, i) => {
@@ -68,8 +71,8 @@ lots.forEach((L, i) => {
   const n = L.w > 120 ? 2 : 1
   for (let k = 0; k < n; k++) {
     const w = L.w / n - 8, x = L.x + 4 + k * (L.w / n), hh = L.h * (0.55 + 0.4 * rnd()), y = L.y + 4 + rnd() * (L.h - hh - 8)
-    const b = Math.floor(rnd() * 3)
-    bands[b].push(rect({ id: `b${i}_${k}`, x, y, width: w, height: hh - 8, radius: 4, fill: C.roof, stroke: C.wall, strokeWidth: 1.5 }))
+    const tall = HEIGHTS[Math.floor(rnd() * 3)], h = front(L) ? 12 : tall
+    blocks.push({ d: L.d, h, node: rect({ id: `b${i}_${k}`, x, y, width: w, height: hh - 8, radius: 4, fill: C.roof, stroke: C.wall, strokeWidth: 1.5, z: 0, extrude: h, side: C.side }) })
   }
 })
 // the destination: a small café marker on a lot up and to the right
@@ -107,13 +110,12 @@ const search = row({ id: 'search', screen: true, kind: 'rect', x: W / 2 - 300, y
     text({ id: 'q', x: 0, y: 4, text: 'coffee', font: { size: 27, weight: 500 }, fill: C.ink }),
     rect({ id: 'caret', x: 0, y: 6, width: 2.5, height: 30, fill: C.route })))
 
-const LAYER_Z = BANDS
 const city = group({ id: 'city' },
   rect({ id: 'ground', x: X0 - 400, y: Y0 - 400, width: X1 - X0 + 800, height: Y1 - Y0 + 800, fill: C.paper }),
   group({ id: 'lots' }, ...ground),
   group({ id: 'streets' }, ...streets),
   group({ id: 'route' }, route),
-  ...bands.map((bs, i) => group({ id: `band${i}`, z: 0 }, ...bs)),
+  group({ id: 'blocks' }, ...blocks.map((q) => q.node)),
   shadowDot, cup, pin)
 
 // the closing fade is a paper veil over everything (an opacity on the zoomed city with the cup's shadow inside crashes resvg)
@@ -125,7 +127,7 @@ const picture = parallel(
   cursor.hide({ duration: 0 }),
   set('city', 'opacity', 0), set('q', 'chars', 0), set('pin', 'opacity', 0), set('cup', 'opacity', 0), set('cup', 'scale', 0.4),
   ...pops.map((p) => set(p.id, 'opacity', 0)),
-  ...bands.flatMap((bs) => bs.map((b) => set(b.id!, 'opacity', 0))),
+  ...blocks.map((q) => set(q.node.id!, 'opacity', 0)),
   // 0:00–0:02 the field; someone types "coffee"
   at(250, set('search', 'opacity', 0), set('search', 'ty', 10)),
   at(260, set('search', 'opacity', 1, { duration: 500, ease: 'out' }), set('search', 'ty', 0, { duration: 600, ease: 'out' })),
@@ -138,7 +140,7 @@ const picture = parallel(
   at(2440, set('pin', 'scale', 1, { duration: 380, ease: 'settle' })),
   ...grows.map((g) => g.zero), ...grows.map((g) => g.cue(2400 + g.d * 1.2)),
   ...pops.map((p) => at(2700 + p.d * 1.5, set(p.id, 'opacity', 1, { duration: 450, ease: 'out' }))),
-  ...bands.flatMap((bs) => bs.map((b) => { const L = lots[Number(b.id!.slice(1).split('_')[0])]; return at(3000 + L.d * 1.6, set(b.id!, 'opacity', 1, { duration: 500, ease: 'out' })) })),
+  ...blocks.map((q) => at(3000 + q.d * 1.6, set(q.node.id!, 'opacity', 1, { duration: 500, ease: 'out' }))),
   at(2400, sound([note('swell', 0, 0.5, { ms: 1400 })])),
   ...[0, 4, 7, 11, 14, 16].map((n, k) => at(2450 + k * 260, sound(note('keys', n + 12, 0.32 - k * 0.03, { wet: 0.55, pan: (k % 2 ? 0.3 : -0.3) })))),
   at(2400, sound([note('pad', 0, 0.8, { ms: 5200 }), note('pad', 4, 0.6, { ms: 5200 }), note('pad', 7, 0.5, { ms: 5200 })])),
@@ -146,16 +148,16 @@ const picture = parallel(
   at(3600, set('search', 'opacity', 0, { duration: 600 })),
   at(2600, camera.fit('streets', { pad: -260, duration: 2600 })),
   // 0:05–0:09 the tilt: the map stands up into a city, and the route winds toward the cup
-  at(5000, parallel(camera.orbit({ pitch: 38, yaw: -16, duration: 2400, ease: 'house' }),
-    ...LAYER_Z.map((z, i) => set(`band${i}`, 'z', z, { duration: 1800, ease: 'house' })),
-    set('pin', 'z', 30, { duration: 1800, ease: 'house' }), set('cup', 'z', 30, { duration: 1800, ease: 'house' }))),
+  at(5000, parallel(camera.orbit({ pitch: -38, yaw: 16, duration: 2400, ease: 'house' }),
+    ...blocks.map((q) => at(q.d * 0.7, set(q.node.id!, 'z', q.h, { duration: 1300, ease: 'house' }))),
+    set('pin', 'z', 12, { duration: 1800, ease: 'house' }), set('cup', 'z', 30, { duration: 1800, ease: 'house' }))),
   at(5000, sound([note('pad', 5, 0.7, { ms: 4800 }), note('pad', 9, 0.55, { ms: 4800 }), note('pad', 12, 0.45, { ms: 4800 }), note('sub', 5, 0.6, { ms: 2600 })])),
   at(5600, set('cup', 'opacity', 1, { duration: 300 }), withSound(set('cup', 'scale', 1, { duration: 500, ease: 'settle' }), note('pop', 3, 0.6))),
   at(6000, set('routeLine', 'trim', 1, { duration: 1700, ease: [0.4, 0, 0.3, 1] })),
   ...[0, 420, 900, 1300].map((ms, k) => at(6000 + ms, sound(note('keys', [7, 9, 12, 14][k] + 12, 0.28, { wet: 0.5 })))),
   // 0:09–0:12 arrival: the camera comes down to the cup; a gentle chime
-  at(7900, camera.fit('cup', { pad: 120, maxZoom: 2.6, duration: 1700, ease: 'house' })),
-  at(7900, camera.orbit({ pitch: 24, yaw: -6, duration: 1700, ease: 'house' })),
+  at(7900, camera.fit('cup', { raised: true, pad: 120, maxZoom: 2.6, duration: 1700, ease: 'house' })),
+  at(7900, camera.orbit({ pitch: -26, yaw: 7, duration: 1700, ease: 'house' })),
   at(8050, sound([note('bell', 0, 0.45, { wet: 0.6 })])), at(8380, sound(note('bell', 7, 0.35, { wet: 0.6 }))),
   at(8050, set('cup', 'scale', 1.15, { duration: 160, ease: 'out' })), at(8210, set('cup', 'scale', 1, { duration: 420, ease: 'settle' })),
   at(10000, set('veil', 'opacity', 1, { duration: 900, ease: 'inOut' })),

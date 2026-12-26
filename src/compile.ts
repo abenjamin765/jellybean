@@ -649,7 +649,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         if (cue.visible === undefined) return t
         const d = cue.duration ?? 250
         S.shown = cue.visible
-        write(A, 'opacity', { t0: t, t1: t + d, to: cue.visible ? 1 : 0, ease: d ? 'inOut' : 'step' }, id, 1)
+        write(A, 'opacity', { t0: t, t1: t + d, to: cue.visible ? 1 : 0, ease: d ? 'inOut' : 'step' }, id, A === 'cursor' ? 1 : 0)
         return t + d
       }
       case 'draw': {

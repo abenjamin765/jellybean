@@ -18,7 +18,8 @@ export async function createDepthPlayer(canvas: HTMLCanvasElement, c: Compiled, 
   }
   const gl = new DepthGL(canvas, c.size)
   const raster = (svg: string) => {
-    const r = new Resvg(svg, { font: { fontBuffers, loadSystemFonts: false, defaultFontFamily: c.fonts[0]?.family } }).render()
+    // parsing the fonts costs more than drawing a small plane, so only planes with text get them
+    const r = new Resvg(svg, { font: { fontBuffers: svg.includes('<text') ? fontBuffers : [], loadSystemFonts: false, defaultFontFamily: c.fonts[0]?.family } }).render()
     const out = { pixels: r.pixels, width: r.width, height: r.height }
     r.free()
     return out

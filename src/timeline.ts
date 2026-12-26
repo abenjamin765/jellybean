@@ -99,7 +99,7 @@ export function evaluate(c: Compiled, t: number): Frame {
   const values: Record<string, Value> = {}
   for (const key in c.tracks) values[key] = sample(c.tracks[key], time)
   camera(c, time, values)
-  for (const h of c.holds ?? []) if (h.t0 <= time && time < h.t1) [values['cursor:x'], values['cursor:y']] = held(c, h, values)
+  for (const h of c.holds ?? []) if (h.t0 <= time && time < h.t1) { const k = h.cursor ?? 'cursor'; [values[`${k}:x`], values[`${k}:y`]] = held(c, h, values) }
   return { t: time, values, active: c.cues.filter((q) => q.t0 <= time && time < q.t1) }
 }
 
@@ -117,10 +117,11 @@ function anchor(c: Compiled, id: string, v: Record<string, Value>): [number, num
 }
 
 /** Where a held cursor is (cursor.hold): its offset from the node at the start of the hold, kept. `values` defaults to t1's. */
-export function held(c: Pick<Compiled, 'tracks' | 'scene' | 'cursor'>, h: { id: string; t0: number; t1: number }, values?: Record<string, Value>): [number, number] {
-  const at = (t: number) => { const o: Record<string, Value> = {}; for (const key of ['cursor:x', 'cursor:y', ...anchorKeys(h.id)]) if (c.tracks[key]) o[key] = sample(c.tracks[key], t); return o }
+export function held(c: Pick<Compiled, 'tracks' | 'scene' | 'cursor'>, h: NonNullable<Compiled['holds']>[number], values?: Record<string, Value>): [number, number] {
+  const k = h.cursor ?? 'cursor', start = (h.cursor && c.cursor.named?.[h.cursor.slice(7)]?.start) || c.cursor.start
+  const at = (t: number) => { const o: Record<string, Value> = {}; for (const key of [`${k}:x`, `${k}:y`, ...anchorKeys(h.id)]) if (c.tracks[key]) o[key] = sample(c.tracks[key], t); return o }
   const v0 = at(h.t0), [x0, y0] = anchor(c as Compiled, h.id, v0), [x1, y1] = anchor(c as Compiled, h.id, values ?? at(h.t1))
-  return [(v0['cursor:x'] as number ?? c.cursor.start[0]) + x1 - x0, (v0['cursor:y'] as number ?? c.cursor.start[1]) + y1 - y0]
+  return [(v0[`${k}:x`] as number ?? start[0]) + x1 - x0, (v0[`${k}:y`] as number ?? start[1]) + y1 - y0]
 }
 
 /** The segment of a track running at t, if any. */

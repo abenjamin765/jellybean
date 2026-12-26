@@ -26,6 +26,7 @@ Common options for any node:
 - `width` (a number or `'fill'`), `height`, `x`, `y`
 - `fill`, `stroke`, `strokeWidth`, `radius`, `shadow: { y, blur, color, opacity }`, `opacity`
 - `clip`, `hidden`
+- `blend: 'screen' | 'multiply'`: how the node mixes with what is under it. `screen` adds light, `multiply` darkens. Inside a clipped, blurred or translucent group it only sees that group's own content, so keep the backdrop in the same group
 - `screen` (top-level layers only: drawn over the camera)
 - `states`
 
@@ -39,26 +40,34 @@ states: { focused: { field: { stroke: theme.accent }, 'field.input.caret': { opa
 
 - Paint props (`fill`, `stroke`, `opacity`, `radius`) animate.
 - Layout props (`width`, `height`, `x`, `y`, `hidden`, `layout`) trigger a relayout. Every affected box then animates to its new place.
+- `anchor: 'center'` with a numeric `width` or `height` resizes about the centre (for nodes placed by `x`/`y`; a stack places its own children).
 
 ## Cues (`src/author`)
 
 | Cue | Meaning |
 |---|---|
 | `sequence(...cues)` / `parallel(...cues)` / `stagger(gap, cues)` / `wait(ms)` | Composition |
+| `grid(bpm, { from, perBar })` | A beat grid for picture and sound: `const b = grid(100)`, `b(4.5)` is a time, `b.len(1.5)` a duration, `b.bar(2, 1)` bar 2 beat 1, `b.at(4, ...cues)` starts cues on a beat, `b.every(4, 16, 0.5, (beat, k) => cue)` repeats one up to (not including) beat 16. Counts from 0, never drifts, and back-to-back moves don't collide |
 | `reveal(t, { by: 'node' \| 'word', from: 'below' \| 'fade' \| 'scale', duration, stagger })` | Bring something in (it is invisible until its reveal) |
 | `hide(t, { duration })` | Fade something out |
 | `state(t, name, { duration })` | Switch a node to a named state (relayouts animate) |
 | `type(t, text, { interval })` | Type into a text node; a sibling `caret` follows (`tx`, and `ty` across lines) and a sibling `placeholder` clears. Into wrapping text, each new line relayouts the scene, so a composer and everything below it grow smoothly |
 | `morph(from, to, { duration, ease })` | Shared-element transition: `from` becomes `to` (usually hidden), across the scene. When both trees hold keyed items (`key` on a node), it is a **keyed list morph**: items match by key, not position. Kept items slide to their new place, changed text crossfades, removed items fade out where they stand while the rest close up, and new items fade in once their space opens. Parts outside keyed items match by their path. |
 | `set(t, prop, value, { duration, ease })` | Animate any track directly (escape hatch) |
+| `set(t, 'width', v, { anchor: 'center' })` | Resize about the centre (also `height`) |
 | `highlight(t, { on, color, width, duration })` | A ring via the target's stroke. `on: false` removes it (for targets without their own stroke) |
 | `cursor.move(t)` / `cursor.click(t)` / `cursor.drag(from, to, { carry })` | The cursor actor. With `carry`, the dragged thing becomes `to` on the way |
 | `cursor.hide()` / `cursor.show()` | Fade the cursor out or in |
+| `cursor.hold(t, ms, { who })` | The cursor goes wherever `t` goes, then is let go there. Named cursors hold too |
+| `production({ cursors: { mika: { color, label, start, ease } } })` | Named cursors: every cursor cue takes `who: 'mika'`. `ease` (one, or `{ x, y }`) is how that person moves. Drawn in the flat and depth renderers |
 | `camera.fit(t \| t[], { pad, maxZoom, area, duration, ease })` | Frame one or several targets. It keeps framing them through later relayouts until the next camera cue. `area: [x, y, w, h]` frames into part of the screen (beside a screen-space panel) |
+| `camera.fit(t, { raised: true })` | **WebGL depth only.** Aim at the target's height (its `z` when the move lands), so it stays centred while the camera orbits. The next fit or reset aims at the page again; `set('camera', 'z', v)` drives it by hand |
 | `camera.reset({ duration })` | Back to the full stage (and level, if the camera was orbited) |
 | `camera.orbit({ yaw, pitch, duration, ease })` | **WebGL depth only.** Turn the camera around what it frames (degrees; `yaw` left/right, `pitch` up/down). Any camera cue also takes `yaw`/`pitch`. The SVG renderer ignores it |
 
 **Depth (WebGL renderer, opt-in).** A node with `z` (px toward the viewer) becomes a layer: it and its subtree are drawn on their own plane, which separates from the scene when the camera orbits and casts a shadow that grows with its height. Animate it with `set(t, 'z', v)`. The SVG renderer draws such films flat and unchanged. Render with `pnpm export film.ts --mp4 --depth` (headless Chromium + SwiftShader, deterministic), or in code with `renderDepthMP4` / `openDepth` from `src/depth-export`. See `docs/adr/0002-webgl.md` for costs and limits.
+
+**Solids.** `extrude: 60` on a rect or path gives it thickness in the depth renderer: walls from its face (at `z`; by default `extrude`, so it stands on the page) down, never below the page, with one shadow. Animate `z` from 0 to make it rise. `side` sets the wall colour (default: the fill, darkened); walls are shaded by the way they face, and solids hide each other correctly from any angle. The node's own `shadow` is not drawn on a solid.
 
 Durations are milliseconds. If a cue doesn't give one, it takes the house default (e.g. camera 1100 ms). A duration of 0 is a cut.
 
@@ -230,6 +239,10 @@ It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments
   - ← and →: 1 s (with Shift: 100 ms)
   - Home and End: the start and end
 
+## Jank report
+
+Every `--mp4` export lists, as `jank`, the frames that change at least four times more than those around them. Each has `nodes`: up to three `{ id, prop, cue }`, the ones that jumped beyond how they were already moving, biggest on screen first. An empty list means nothing on the timeline jumped (look for a change of draw order).
+
 ## Diagnostics
 
 | Code | Level | Meaning |
@@ -251,5 +264,8 @@ It prints a JSON report. Exit codes: 1 on compile errors, 2 on unknown arguments
 | `overflow` | warning | Content no longer fits its stack (in a named state, it says which) |
 | `hidden-target` | warning | A cue aims at something hidden at that time |
 | `hidden-cursor` | warning | A click or drag while the cursor is hidden |
+| `morph-source` | warning | A cue animates a morph's source while the morph runs. The morph draws its destination, so aim the cue there |
+| `extrude-type` | error | `extrude` on something other than a rect or path |
+| `set-prop`, `set-anchor` | error | `set` on an unknown property; `anchor` without a numeric width or height |
 | `layout-order` | warning | A layout change earlier in time but later in the script |
 | `screen-nested` | warning | `screen: true` below the top level (it would move with the camera) |

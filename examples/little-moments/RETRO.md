@@ -420,3 +420,21 @@ photography. So the engine changed first, then all twelve films were shot again 
 
 **Still open:** a beat grid; blend modes; extrusion; per-cursor holds for named cursors (04 matches eases by hand);
 a jank check that names the node that popped, not just the time.
+
+# The open list, closed
+
+Everything both lists above left open, built after the re-shoot. The twelve films were not touched. `examples/toolkit.ts` uses
+all of it in ten seconds; tests are in `test/toolkit.test.ts`; `docs/api.md` has the reference.
+
+- **Beat grid:** `grid(bpm)` gives times, lengths and repeats to cues and sounds alike (the one 04 and 08 each wrote by hand).
+- **Named cursors** take `cursor.hold(…, { who })`, have their own `ease`, and are drawn in depth films.
+- **Blend:** `screen` (light) and `multiply` (shade) on any node. There is no plain "add": resvg can't draw it.
+- **Centre-anchored resizes:** `anchor: 'center'` on `set` and in states.
+- **Solids:** `extrude` on a rect or path (02's buildings, 12's heart): real walls, one shadow.
+- **Raised aim:** `camera.fit(t, { raised: true })` keeps a lifted target centred through an orbit.
+- **Checks:** the jank report names the nodes that popped; `morph-source` warns about cues aimed at the side of a morph that isn't drawn.
+
+**Found on the way**
+- The new warning fires three times in 09: the lifted tile's settle (`tx`, `ty`, `scale`) is aimed at the word bank's tile, which the
+  morph has already replaced, so those three cues do nothing. The picture is unaffected.
+- The depth renderer reused a stale overlay when only something early in it changed; named cursors would have frozen.

@@ -34,6 +34,27 @@ export const stagger = (gap: number, cues: Cue[]): Cue => ({ par: cues, stagger:
 export const wait = (ms: number): Cue => ({ wait: ms })
 /** Start cues at `ms` from the start of the enclosing block; the cues run together (in parallel), like a cue sheet. */
 export const at = (ms: number, ...cues: Cue[]): Cue => ({ seq: [{ wait: ms }, cues.length === 1 ? cues[0] : { par: cues }] })
+/**
+ * A beat grid shared by picture and sound: `const b = grid(100)`, then `b(4.5)` is the time (ms) of beat 4½. Beats count
+ * from 0 and may be fractions; every time is worked out from beat 0, so long runs don't drift. Use the same grid for cues
+ * and `sound`s and they land together.
+ * - `b.at(4, ...cues)`: start cues on a beat. `b.bar(2, 1)`: the time of bar 2, beat 1 (both from 0).
+ * - `b.len(1.5)`: a duration in beats. It never runs past the beat it leads to, so back-to-back moves don't collide.
+ * - `b.every(4, 16, 0.5, (beat, k) => cue)`: a cue on every half beat from 4 up to, not including, 16.
+ */
+export const grid = (bpm: number, o: { perBar?: number; from?: number } = {}) => {
+  if (!(bpm > 0)) throw new Error(`grid: bpm must be positive, got ${bpm}`)
+  const beat = 60000 / bpm, ms = (n: number) => Math.round((o.from ?? 0) + n * beat)
+  return Object.assign(ms, {
+    len: (n: number) => Math.floor(n * beat + 1e-6),
+    bar: (n: number, b = 0) => ms(n * (o.perBar ?? 4) + b),
+    at: (n: number, ...cues: Cue[]): Cue => at(ms(n), ...cues),
+    every: (from: number, to: number, step: number, cue: (beat: number, k: number) => Cue): Cue => {
+      if (!(step > 0)) throw new Error(`grid.every: step must be positive, got ${step}`)
+      return parallel(...Array.from({ length: Math.max(0, Math.ceil((to - from) / step - 1e-6)) }, (_, k) => at(ms(from + k * step), cue(from + k * step, k))))
+    },
+  })
+}
 /** A sound at this point of the script (takes no time). */
 export const sound = (s: Sound | Sound[]): Cue => ({ action: 'sound', sound: s })
 /** The same cue, sounding at its moments of impact: a click's press, each typed key, each revealed word, else its start.
@@ -47,7 +68,7 @@ export const hide = (t: Targetish, o: { duration?: number } = {}): Cue => ({ act
 export const type = (t: Targetish, text: string, o: { interval?: number; score?: ScoreMark[] } = {}): Cue => ({ action: 'type', target: tid(t), text, ...o })
 export const state = (t: Targetish, name: string, o: { duration?: number } = {}): Cue => ({ action: 'state', target: tid(t), state: name, ...o })
 export const morph = (from: Targetish, to: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'morph', target: tid(from), to: tid(to), ...o })
-export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease; interrupt?: boolean } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
+export const set = (t: Targetish, prop: string, to: Value, o: { duration?: number; ease?: Ease; interrupt?: boolean; anchor?: 'center' } = {}): Cue => ({ action: 'set', target: tid(t), prop, to, ...o })
 /** Draw a path's stroke on from its start (its `trim` from 0 to 1). */
 export const trace = (t: Targetish, o: { duration?: number; ease?: Ease } = {}): Cue => sequence(set(t, 'trim', 0), set(t, 'trim', 1, { duration: o.duration ?? 900, ease: o.ease ?? 'inOut' }))
 /** Draw attention to a target with a ring (its stroke), or take the ring away (`on: false` removes the stroke:
@@ -62,7 +83,7 @@ export const cursor = {
   click: (t: Targetish, o: { hold?: number; pulse?: boolean; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'click', target: tid(t), ...o }),
   drag: (from: Targetish, to: Targetish, o: { carry?: boolean; duration?: number; who?: string; sound?: Sound | Sound[] } = {}): Cue => ({ action: 'drag', target: tid(from), to: tid(to), ...o }),
   /** Hold on to `t` for `duration`: the cursor goes wherever it goes (pair with a press, and a morph or moves of `t`). */
-  hold: (t: Targetish, duration: number): Cue => ({ action: 'hold', target: tid(t), duration }),
+  hold: (t: Targetish, duration: number, o: { who?: string } = {}): Cue => ({ action: 'hold', target: tid(t), duration, ...o }),
   hide: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: false, ...o }),
   show: (o: { duration?: number; who?: string } = {}): Cue => ({ action: 'cursor', visible: true, ...o }),
   /** Arrow, crosshair (drawing) or I-beam (text). Switches at once. */
@@ -76,7 +97,7 @@ export const cursor = {
 export const selection = (id: string, of: Targetish, o: { handles?: boolean; size?: boolean; radius?: boolean; color?: string; opacity?: number } = {}): Node =>
   ({ type: 'group', id, opacity: o.opacity, chrome: { of: tid(of), handles: o.handles ?? true, size: o.size ?? true, radius: o.radius, color: o.color } })
 export const camera = {
-  fit: (t: Targetish | Targetish[], o: { cover?: boolean; pad?: number; maxZoom?: number; area?: [number, number, number, number] | Targetish; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o, area: o.area === undefined || Array.isArray(o.area) ? o.area as [number, number, number, number] | undefined : tid(o.area) }),
+  fit: (t: Targetish | Targetish[], o: { cover?: boolean; raised?: boolean; yaw?: number; pitch?: number; pad?: number; maxZoom?: number; area?: [number, number, number, number] | Targetish; duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', fit: Array.isArray(t) ? t.map(tid) : tid(t), ...o, area: o.area === undefined || Array.isArray(o.area) ? o.area as [number, number, number, number] | undefined : tid(o.area) }),
   reset: (o: { duration?: number; ease?: Ease } = {}): Cue => ({ action: 'camera', reset: true, ...o }),
   /** WebGL depth: turn the camera around what it frames (degrees). Flat (no effect) in the SVG renderer. */
   orbit: (o: { yaw?: number; pitch?: number; duration?: number; ease?: Ease }): Cue => ({ action: 'camera', ...o }),

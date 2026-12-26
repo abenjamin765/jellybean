@@ -358,6 +358,9 @@
             },
             "target": {
               "$ref": "#/definitions/Target"
+            },
+            "who": {
+              "type": "string"
             }
           },
           "required": [
@@ -415,6 +418,10 @@
           "properties": {
             "action": {
               "const": "set",
+              "type": "string"
+            },
+            "anchor": {
+              "const": "center",
               "type": "string"
             },
             "duration": {
@@ -623,6 +630,9 @@
             },
             "pitch": {
               "type": "number"
+            },
+            "raised": {
+              "type": "boolean"
             },
             "reset": {
               "const": true,
@@ -852,6 +862,14 @@
       "additionalProperties": false,
       "description": "A scene node as authored. `id` is local; the compiler prefixes it with its ancestors' ids.",
       "properties": {
+        "blend": {
+          "description": "How the node (with its subtree) mixes with what is already drawn under it: `screen` adds light (glows, flares), `multiply` darkens (shade, ink). Inside a clipped, blurred or translucent group it only sees that group's own content.",
+          "enum": [
+            "screen",
+            "multiply"
+          ],
+          "type": "string"
+        },
         "blur": {
           "description": "Gaussian blur of the node and its subtree, in px (standard deviation). Animate with `set(t, 'blur', v)`; states can change it.",
           "type": "number"
@@ -894,6 +912,10 @@
           "description": "SVG path data only.",
           "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\\-\\s]*$",
           "type": "string"
+        },
+        "extrude": {
+          "description": "Depth: thickness in px. A rect or path becomes a solid: its outline goes this far back from its face (at `z`, default `extrude`: standing on the page), never below the page, with one shadow. The SVG renderer draws only the face.",
+          "type": "number"
         },
         "fill": {
           "$ref": "#/definitions/Color"
@@ -1026,6 +1048,10 @@
         },
         "shadow": {
           "$ref": "#/definitions/Shadow"
+        },
+        "side": {
+          "$ref": "#/definitions/Color",
+          "description": "Colour of an extruded node's walls (default: its fill, darkened). Walls are shaded by the way they face."
         },
         "src": {
           "description": "Image only: a bundled image (png or jpg; resvg can't decode webp), relative like fonts: no URLs, no absolute paths, no `..`. Needs width and height.",
@@ -1424,6 +1450,29 @@
               "color": {
                 "$ref": "#/definitions/Color"
               },
+              "ease": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Ease"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "$ref": "#/definitions/Ease"
+                      },
+                      "y": {
+                        "$ref": "#/definitions/Ease"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
               "label": {
                 "type": "string"
               },
@@ -1526,6 +1575,11 @@
     "StateOverride": {
       "additionalProperties": false,
       "properties": {
+        "anchor": {
+          "const": "center",
+          "description": "Resize about the centre instead of the top-left corner. For nodes placed by x/y with a numeric size (a stack places its own children).",
+          "type": "string"
+        },
         "blur": {
           "type": "number"
         },

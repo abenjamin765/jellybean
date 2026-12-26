@@ -7,9 +7,9 @@ import { Worker } from 'node:worker_threads'
 import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { evaluate } from './timeline'
-import { renderSVG } from './render-svg'
+import { boxAt, renderSVG } from './render-svg'
 import { createMeasurer, graphemes, type Measurer } from './text'
-import type { Compiled } from './model'
+import type { Compiled, Resolved, Value } from './model'
 import { muxAudio } from './audio'
 
 // resvg matches fonts by the family name inside each file, not by the production's declared family (which the
@@ -181,13 +181,67 @@ export async function renderContactSheet(c: Compiled, file: string, baseDir: str
   return { file, cells: cells.length, times: cells.map((m) => m.t) }
 }
 
-/** Times (s) where a frame changes at least 4× more than the median of the 10 frames around it, from ffmpeg's scene score. */
-export function jank(file: string) {
+export interface Blame { id: string; prop: string; cue: string }
+/** What popped between frame i − 1 and frame i: the nodes whose drawn value jumped furthest beyond how it moves in the
+ *  frames around it, biggest on screen first. Empty when nothing on the timeline did (a renderer artefact, or a draw-order swap). */
+export function blame(c: Compiled, i: number, fps = c.fps, top = 3): Blame[] {
+  const [W, H] = c.size, frame = (k: number) => evaluate(c, (k * 1000) / fps).values
+  const near = Array.from({ length: 12 }, (_, k) => i - 6 + k).filter((k) => k >= 0), fs = new Map(near.map((k) => [k, frame(k)]))
+  const nodes = new Map<string, { n: Resolved; up: string[] }>()
+  const walk = (n: Resolved, up: string[]) => { nodes.set(n.id, { n, up }); for (const ch of n.children) walk(ch, [...up, n.id]) }
+  walk(c.scene, [])
+  type V = Record<string, Value>
+  const num = (v: V, k: string, d: number) => (typeof v[k] === 'number' ? v[k] as number : d)
+  const shown = (v: V, id: string) => { const e = nodes.get(id); return e ? [...e.up, id].reduce((o, a) => { const m = nodes.get(a)!.n; return o * num(v, `${a}:opacity`, m.opacity ?? 1) * num(v, `${a}:vis`, m.hidden ? 0 : 1) }, 1) : 1 }
+  /** Share of the frame the node covers (its subtree's boxes), 0…1. */
+  const cover = (v: V, id: string) => {
+    const e = nodes.get(id)
+    if (!e) return id === 'camera' ? 1 : 0.002 // a cursor
+    const b = boxAt(e.n, v), hud = [...e.up, id].some((a) => nodes.get(a)!.n.screen), z = hud ? 1 : num(v, 'camera:zoom', 1), [cx, cy] = hud ? [W / 2, H / 2] : [num(v, 'camera:cx', W / 2), num(v, 'camera:cy', H / 2)]
+    let tx = 0, ty = 0; for (const a of [...e.up, id]) { tx += num(v, `${a}:tx`, 0); ty += num(v, `${a}:ty`, 0) }
+    const x0 = (b.x + tx - cx) * z + W / 2, y0 = (b.y + ty - cy) * z + H / 2, clip = (lo: number, hi: number, max: number) => Math.max(0, Math.min(max, hi) - Math.max(0, lo))
+    return (clip(x0, x0 + b.w * z, W) * clip(y0, y0 + b.h * z, H)) / (W * H)
+  }
+  /** How much one value's change alters the picture where the node is, 0…1. */
+  const change = (id: string, prop: string, a: Value | undefined, b: Value | undefined, v: V) => {
+    if (a === b || a === undefined || b === undefined) return 0
+    if (typeof a === 'string' || typeof b === 'string') {
+      const hex = (s: Value) => (/^#[0-9a-f]{6}/i.test(String(s)) ? [1, 3, 5].map((k) => parseInt(String(s).slice(k, k + 2), 16)) : undefined), A = hex(a), B = hex(b)
+      return A && B ? Math.max(...A.map((x, k) => Math.abs(x - B[k]))) / 255 : 1
+    }
+    const d = Math.abs(a - b), n = nodes.get(id)?.n
+    if (['tx', 'ty', 'bx', 'by', 'bw', 'bh', 'ctx', 'cty'].includes(prop)) { const bx = n && boxAt(n, v); return Math.min(1, d / Math.max(1, bx ? Math.min(bx.w, bx.h) : 100)) }
+    if (id === 'camera' && (prop === 'cx' || prop === 'cy')) return Math.min(1, (d * num(v, 'camera:zoom', 1)) / H)
+    if (prop === 'zoom') return Math.min(1, d / Math.max(a, b))
+    if (prop === 'chars') return d / Math.max(1, n?.graphemes?.length ?? 1)
+    if (['rotate', 'yaw', 'pitch'].includes(prop)) return Math.min(1, d / 45)
+    if (['opacity', 'vis', 'so', 'co', 'scale', 'cs', 'trim', 'shadowOpacity', 'press'].includes(prop)) return Math.min(1, d)
+    return Math.min(1, d / 100) // px-like: blur, radius, strokeWidth, z, shadows
+  }
+  const out: (Blame & { score: number })[] = []
+  for (const [key, tr] of Object.entries(c.tracks)) {
+    const at = key.lastIndexOf(':'), id = key.slice(0, at), prop = key.slice(at + 1), a = fs.get(i - 1), b = fs.get(i)
+    if (!a || !b || a[key] === b[key]) continue
+    const seen = Math.max(shown(a, id), shown(b, id)), size = Math.max(cover(a, id), cover(b, id))
+    const step = (k: number) => (fs.has(k - 1) && fs.has(k) ? change(id, prop, fs.get(k - 1)![key], fs.get(k)![key], fs.get(k)!) : 0)
+    const around = near.filter((k) => k !== i && k > near[0]).map(step).sort((x, y) => x - y)
+    const score = (step(i) - (around[around.length >> 1] ?? 0)) * size * (prop === 'opacity' || prop === 'vis' ? 1 : seen)
+    if (score <= 1e-4 || seen <= 0.001) continue
+    const t = (i * 1000) / fps
+    out.push({ id, prop, cue: tr.segments.filter((s) => s.t0 <= t).at(-1)?.cue ?? '', score })
+  }
+  out.sort((x, y) => y.score - x.score)
+  return out.filter((x) => x.score > 0.1 * out[0].score).slice(0, top).map(({ id, prop, cue }) => { const q = c.cues.find((k) => k.id === cue); return { id, prop, cue: q ? `${q.action} at ${q.t0} ms (${cue})` : cue } })
+}
+
+/** Times (s) where a frame changes at least 4× more than the median of the 10 frames around it, from ffmpeg's scene score. With the
+ *  production, each comes with the nodes that popped (`blame`). */
+export function jank(file: string, c?: Compiled, fps?: number) {
   const r = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-vf', "scale=480:-1,select='gte(scene,0)',metadata=print:key=lavfi.scene_score", '-an', '-f', 'null', '-'], { encoding: 'utf8' })
   const ts = [...r.stderr.matchAll(/pts_time:([\d.]+)/g)].map((m) => +m[1]), sc = [...r.stderr.matchAll(/scene_score=([\d.]+)/g)].map((m) => +m[1])
   return sc.flatMap((s, i) => {
     const lo = Math.max(1, i - 5), near = sc.slice(lo, i + 6).filter((_, j) => j !== i - lo).sort((a, b) => a - b)
-    return i > 1 && s > 0.02 && s > 4 * (near[near.length >> 1] ?? 0) ? [{ t: ts[i], score: +s.toFixed(3) }] : []
+    return i > 1 && s > 0.02 && s > 4 * (near[near.length >> 1] ?? 0) ? [{ t: ts[i], score: +s.toFixed(3), ...(c && { nodes: blame(c, Math.round(ts[i] * (fps ?? c.fps)), fps) }) }] : []
   })
 }
 

@@ -2,7 +2,7 @@
 // absolute x/y, plus wrapped text (src/lines.ts). Not CSS. ponytail: no flex-wrap/flex-grow ratios; evaluate Yoga if props need them.
 import { graphemes, type Measurer } from './text'
 import { breakLines, visibleEnd } from './lines'
-import type { Box, Diagnostic, Node, Pad, Resolved, Source } from './model'
+import type { Box, Diagnostic, Node, Pad, Resolved, Source, StateOverride } from './model'
 
 /** Same rule as font files (schema pattern on Node.src). */
 export const IMAGE_SRC = /^(?![/\\])(?![a-zA-Z][\w+.-]*:)(?!.*\.\.)[\w./ -]+\.(png|jpe?g)$/
@@ -28,6 +28,12 @@ export function applyStates(root: Node, active: Map<string, string>, text: Map<s
     if (st && n.states?.[st]) for (const [part, o] of Object.entries(n.states[st])) over.set(part ? `${id}.${part}` : id, o as Partial<Node>)
     const o = over.get(id)
     const out: Node = { ...n, ...o, layout: o?.layout ? { ...n.layout!, ...o.layout } : n.layout, font: o?.font && n.font ? { ...n.font, ...o.font } : n.font }
+    const { anchor, ...rest } = (o ?? {}) as StateOverride
+    if (anchor === 'center') { // the centre stays where it was: half of what each axis gains goes to either side
+      delete (out as StateOverride).anchor
+      if (typeof rest.width === 'number' && typeof n.width === 'number') out.x = (out.x ?? 0) + (n.width - rest.width) / 2
+      if (typeof rest.height === 'number' && typeof n.height === 'number') out.y = (out.y ?? 0) + (n.height - rest.height) / 2
+    }
     if (text.has(id)) out.text = text.get(id)
     if (forced.has(id)) out.hidden = forced.get(id)
     if (n.children) out.children = n.children.map((c, i) => walk(c, kidPrefix, id, i))
@@ -132,6 +138,10 @@ export function layout(root: Node, size: [number, number], m: Measurer, diagnost
     if (n.type === 'image') {
       if (!n.src || !IMAGE_SRC.test(n.src)) diagnostics.push({ level: 'error', code: 'image-src', message: `"${id}": image src ${JSON.stringify(n.src)} must be a relative path to a .png or .jpg inside the project (no URLs, absolute paths or ..)`, path: id })
       if (typeof n.width !== 'number' || typeof n.height !== 'number') diagnostics.push({ level: 'error', code: 'image-size', message: `"${id}": an image needs a numeric width and height`, path: id })
+    }
+    if (n.extrude !== undefined) {
+      if (n.type !== 'rect' && n.type !== 'path') diagnostics.push({ level: 'error', code: 'extrude-type', message: `"${id}": only a rect or a path can be extruded, not a ${n.type}`, path: id })
+      out.z ??= n.extrude // standing on the page unless raised
     }
     if (n.type === 'text') {
       const f = n.font ?? { size: 16 }

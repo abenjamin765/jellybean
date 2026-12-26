@@ -28,14 +28,22 @@ export function boxAt(n: Resolved, values: Record<string, Value>) {
   return { x: g('bx', n.box.x), y: g('by', n.box.y), w: g('bw', n.box.w), h: g('bh', n.box.h) }
 }
 
+/** Where a named cursor is in world space: its track, else its own start, else the main cursor's. */
+export function namedPos(c: Compiled, v: Record<string, Value>, name: string): [number, number] {
+  const start = c.cursor.named?.[name]?.start ?? c.cursor.start, g = (k: string, d: number) => (typeof v[`cursor.${name}:${k}`] === 'number' ? v[`cursor.${name}:${k}`] as number : d)
+  return [g('x', start[0]), g('y', start[1])]
+}
+
 /** `href` maps an image `src` to what the frame embeds: a URL in the player, a data URI for export. */
 /** CSS border-radius on a box: one radius for both axes, clamped to half the shorter side (a pill, never an
  *  oval). SVG given only rx reuses it for ry and clamps each axis on its own, which stretches the corners. */
 const corners = (r: number, w: number, h: number) => { const k = n3(Math.max(0, Math.min(r, w / 2, h / 2))); return `rx="${k}" ry="${k}"` }
 
 /** WebGL depth passes (src/depth.ts): `view` is a world rect rendered at `scale`; `layer` picks one layer's subtree
- *  (else the base: everything but the layers); `hud` renders only screen nodes and the cursor, transparent. */
-export interface DepthPass { layers: Set<string>; view?: [number, number, number, number]; scale?: number; layer?: string; hud?: { cursor: [number, number] | null } }
+ *  (else the base: everything but the layers); `hud` renders only screen nodes and the cursors, transparent. */
+export interface DepthPass { layers: Set<string>; view?: [number, number, number, number]; scale?: number; layer?: string; hud?: { cursor: [number, number] | null; named?: Record<string, [number, number]> };
+  /** An extruded layer is drawn in two passes: its shadow (on the plane it stands on) and its face, without one. */
+  part?: 'face' | 'shadow' }
 
 export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => string; depth?: DepthPass } = {}): string {
   const dp = o.depth
@@ -72,6 +80,7 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
   const byOrder = (cs: Resolved[]) => cs.some((ch) => ch.order !== undefined || typeof v[`${ch.id}:order`] === 'number')
     ? cs.map((ch, i) => [num(`${ch.id}:order`, ch.order ?? 0), i, ch] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((e) => e[2]) : cs
 
+  const blend = (n: Resolved) => (n.blend ? ` style="mix-blend-mode:${n.blend === 'multiply' ? 'multiply' : 'screen'}"` : '')
   const node = (n: Resolved, inh: Inherit = { o: 1, tx: 0, ty: 0 }, top = false): string => {
     // depth passes: a layer is drawn only in its own pass; the passes to a layer keep ancestors' transforms, not their bodies
     let bodyless = false
@@ -116,6 +125,7 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       // the shadow animates through shadowY / shadowBlur / shadowOpacity (a card lifting off the board)
       const sh0 = n.shadow ?? { y: 0, blur: 0, color: '#000000', opacity: 0 }
       const sh = { ...sh0, y: num(`${n.id}:shadowY`, sh0.y), blur: num(`${n.id}:shadowBlur`, sh0.blur), opacity: num(`${n.id}:shadowOpacity`, sh0.opacity) }
+      if (dp?.part && n.id === dp.layer) sh.opacity = 0 // a solid casts its own
       if (sh.opacity > 0.001) {
         // The filter region is the shadow's own reach (3σ around the box, shifted by dy), not a
         // generous percentage: blur cost scales with region area (ADR: 288 → measured below).
@@ -182,11 +192,13 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       defs.push(`<filter id="bl-${at(n.id)}" filterUnits="userSpaceOnUse" x="${n3(ext.x0 - r)}" y="${n3(ext.y0 - r)}" width="${n3(ext.x1 - ext.x0 + 2 * r)}" height="${n3(ext.y1 - ext.y0 + 2 * r)}"><feGaussianBlur stdDeviation="${n3(blur)}"/></filter>`)
       body = `<g filter="url(#bl-${at(n.id)})">${body}${kids}</g>`; kids = ''
     }
-    const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}`
+    const attrs = `${tf ? ` transform="${tf.trim()}"` : ''}${opacity < 1 ? ` opacity="${n3(opacity)}"` : ''}${blend(n)}`
     // a raised depth layer casts a soft shadow that grows with its height (WebGL only: the SVG renderer is flat)
     const lz = dp && n.id === dp.layer ? num(`${n.id}:z`, n.z ?? 0) : 0
-    if (lz > 0.5) {
-      defs.push(`<filter id="lz-${at(n.id)}" filterUnits="userSpaceOnUse" x="${n3(x - 3 * lz - 40)}" y="${n3(y - 3 * lz - 40)}" width="${n3(w + 6 * lz + 80)}" height="${n3(h + 6 * lz + 80)}"><feDropShadow dx="0" dy="${n3(lz * 0.25)}" stdDeviation="${n3(4 + lz * 0.18)}" flood-color="#0b1020" flood-opacity="${n3(Math.min(0.22, lz / 400))}"/></filter>`)
+    if (lz > 0.5 && dp?.part !== 'face') {
+      defs.push(`<filter id="lz-${at(n.id)}" filterUnits="userSpaceOnUse" x="${n3(x - 3 * lz - 40)}" y="${n3(y - 3 * lz - 40)}" width="${n3(w + 6 * lz + 80)}" height="${n3(h + 6 * lz + 80)}">${dp?.part === 'shadow'
+        ? `<feGaussianBlur in="SourceAlpha" stdDeviation="${n3(4 + lz * 0.18)}"/><feOffset dy="${n3(lz * 0.25)}" result="b"/><feFlood flood-color="#0b1020" flood-opacity="${n3(Math.min(0.22, lz / 400))}"/><feComposite in2="b" operator="in"/>`
+        : `<feDropShadow dx="0" dy="${n3(lz * 0.25)}" stdDeviation="${n3(4 + lz * 0.18)}" flood-color="#0b1020" flood-opacity="${n3(Math.min(0.22, lz / 400))}"/>`}</filter>`)
       return `<g id="${at(n.id)}"${attrs}><g filter="url(#lz-${at(n.id)})">${body}${kids}</g></g>`
     }
     return `<g id="${at(n.id)}"${attrs}>${body}${kids}</g>`
@@ -234,14 +246,30 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
       : ''
     return ring + cursor
   }
+  // named cursors (multiplayer): an arrow in the person's colour with a name tag, at a constant size like the main one
+  const namedAt = (screen: (name: string) => [number, number] | undefined) => {
+    let out = ''
+    for (const [k, st] of Object.entries(c.cursor.named ?? {})) {
+      const key = `cursor.${k}`, op = num(`${key}:opacity`, 0)
+      if (op <= 0.001) continue
+      const at0 = screen(k)
+      if (!at0) continue
+      const [qx, qy] = at0
+      if (qx < -200 || qy < -100 || qx > W + 40 || qy > H + 40) continue
+      const sc = (H / 720) * 1.25 * (1 - 0.12 * num(`${key}:press`, 0)), lw = st.label.length * 7.6 + 18 // ponytail: estimated label width (no font metrics here)
+      out += `<g id="${at(key)}" transform="translate(${n3(qx)} ${n3(qy)}) scale(${n3(sc)})"${op < 1 ? ` opacity="${n3(op)}"` : ''}><path d="${CURSOR}" fill="${at(st.color)}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>` +
+        `<rect x="13" y="22" width="${n3(lw)}" height="20" rx="6" ry="6" fill="${at(st.color)}"/><text x="${n3(13 + 9)}" y="36" font-family="${at(c.fonts[0]?.family ?? 'Inter')}" font-size="12" font-weight="600" fill="#fff" xml:space="preserve">${esc(st.label)}</text></g>`
+    }
+    return out
+  }
   if (dp?.hud) { // screen layers + cursor, over the 3D frame
     const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n, { o: 1, tx: 0, ty: 0, screen: true })).join('')
     const at0 = dp.hud.cursor, cur = at0 ? cursorAt(at0[0], at0[1]) : ''
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs>${hud}${cur}</svg>`
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs>${hud}${namedAt((k) => dp.hud!.named?.[k])}${cur}</svg>`
   }
   if (dp?.view) { // one depth pass in world space: base (with background) or a single layer (transparent)
     let body = node({ ...c.scene, children: c.scene.children.filter((n) => !n.screen) }, { o: 1, tx: 0, ty: 0, exact: true })
-    for (const [n, inh] of lifted) body += `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}">${node(n, inh, true)}</g>`
+    for (const [n, inh] of lifted) body += `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}"${blend(n)}>${node(n, inh, true)}</g>`
     const [vx, vy, vw, vh] = dp.view, sc = dp.scale ?? 1
     const bg = dp.layer === undefined ? `<rect x="${n3(vx)}" y="${n3(vy)}" width="${n3(vw)}" height="${n3(vh)}" fill="${at(c.background)}"/>` : ''
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(vw * sc)}" height="${Math.round(vh * sc)}" viewBox="${n3(vx)} ${n3(vy)} ${n3(vw)} ${n3(vh)}"><defs>${defs.join('')}</defs>${bg}${body}</svg>`
@@ -251,23 +279,12 @@ export function renderSVG(c: Compiled, f: Frame, o: { href?: (src: string) => st
   const hud = c.scene.children.filter((n) => n.screen).map((n) => node(n, { o: 1, tx: 0, ty: 0, screen: true })).join('')
   for (const [n, inh] of lifted) {
     const g = node(n, inh, true)
-    scene += inh.o < 0.999 || inh.tx || inh.ty ? `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}">${g}</g>` : g
+    scene += inh.o < 0.999 || inh.tx || inh.ty ? `<g transform="translate(${n3(inh.tx)} ${n3(inh.ty)})" opacity="${n3(inh.o)}"${blend(n)}>${g}</g>` : g
   }
   // The cursor lives in world space (so it aims true under any camera) and is drawn in screen
   // space at a constant size.
   const px = (num('cursor:x', c.cursor.start[0]) - cx) * z + W / 2
   const py = (num('cursor:y', c.cursor.start[1]) - cy) * z + H / 2
-  // named cursors (multiplayer): an arrow in the person's colour with a name tag, at a constant size like the main one
-  let others = ''
-  for (const [k, st] of Object.entries(c.cursor.named ?? {})) {
-    const key = `cursor.${k}`, op = num(`${key}:opacity`, 0)
-    if (op <= 0.001) continue
-    const qx = (num(`${key}:x`, c.cursor.start[0]) - cx) * z + W / 2, qy = (num(`${key}:y`, c.cursor.start[1]) - cy) * z + H / 2
-    if (qx < -200 || qy < -100 || qx > W + 40 || qy > H + 40) continue
-    const sc = (H / 720) * 1.25 * (1 - 0.12 * num(`${key}:press`, 0)), lw = st.label.length * 7.6 + 18 // ponytail: estimated label width (no font metrics here)
-    others += `<g id="${at(key)}" transform="translate(${n3(qx)} ${n3(qy)}) scale(${n3(sc)})"${op < 1 ? ` opacity="${n3(op)}"` : ''}><path d="${CURSOR}" fill="${at(st.color)}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>` +
-      `<rect x="13" y="22" width="${n3(lw)}" height="20" rx="6" ry="6" fill="${at(st.color)}"/><text x="${n3(13 + 9)}" y="36" font-family="${at(c.fonts[0]?.family ?? 'Inter')}" font-size="12" font-weight="600" fill="#fff" xml:space="preserve">${esc(st.label)}</text></g>`
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${others}${cursorAt(px, py)}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs><rect width="${W}" height="${H}" fill="${at(c.background)}"/><g id="camera" transform="translate(${n3(W / 2)} ${n3(H / 2)}) scale(${n3(z)}) translate(${n3(-cx)} ${n3(-cy)})">${scene}</g>${hud}${namedAt((k) => { const [x, y] = namedPos(c, v, k); return [(x - cx) * z + W / 2, (y - cy) * z + H / 2] })}${cursorAt(px, py)}</svg>`
 }
 

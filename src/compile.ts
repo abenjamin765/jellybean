@@ -31,7 +31,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000
 const BOX = { bx: 'x', by: 'y', bw: 'w', bh: 'h' } as const
 /** What `set` can drive. Box props also take their authoring names (x, y, width, height). */
 const NODE_PROPS = ['opacity', 'scale', 'rotate', 'tx', 'ty', 'fill', 'stroke', 'strokeWidth', 'radius', 'blur', 'trim', 'order', 'chars', 'text', 'weight', 'z', 'bx', 'by', 'bw', 'bh', 'vis', 'so', 'co', 'cs', 'ctx', 'cty', 'lift', 'shadowY', 'shadowBlur', 'shadowOpacity']
-const CAMERA_PROPS = ['cx', 'cy', 'zoom', 'yaw', 'pitch']
+const CAMERA_PROPS = ['cx', 'cy', 'zoom', 'yaw', 'pitch', 'z']
 const CURSOR_PROPS = ['x', 'y', 'opacity', 'shape', 'press', 'pulse']
 const SET_ALIAS: Record<string, string> = { x: 'bx', y: 'by', width: 'bw', height: 'bh' }
 const CURSOR_ARC: Ease = [0.5, 0, 0.25, 1] // y eases differently from x → a shallow, hand-like arc
@@ -71,7 +71,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const tracks: Record<string, Track> = {}
   const cues: CueInfo[] = []
   const baseOf = (id: string, prop: string): Value => {
-    if (id === 'camera') return prop === 'zoom' ? 1 : prop === 'cx' ? W / 2 : prop === 'yaw' || prop === 'pitch' ? 0 : H / 2
+    if (id === 'camera') return prop === 'zoom' ? 1 : prop === 'cx' ? W / 2 : prop === 'yaw' || prop === 'pitch' || prop === 'z' ? 0 : H / 2
     if (id === 'cursor' || id.startsWith('cursor.')) {
       const st = id === 'cursor' ? start : src.cursors?.[id.slice(7)]?.start ?? start
       return prop === 'x' ? st[0] : prop === 'y' ? st[1] : prop === 'opacity' ? (id === 'cursor' ? 1 : 0) : prop === 'shape' ? 'arrow' : 0
@@ -112,7 +112,11 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   const retargets = new Set<Segment>()
   const cameraFit = new Set<Segment>() // camera fits may be taken over by the camera following their targets' layout
   const tracking = new Set<Segment>() // …and that tracking may be taken over by the next camera cue
-  const holds: { id: string; t0: number; t1: number }[] = []
+  const holds: NonNullable<Compiled['holds']> = []
+  const aims: { seg: Segment; nodes: Resolved[] }[] = [] // camera.fit({ raised }): heights, filled in once every z is known
+  const morphs: { a: Resolved; b: Resolved; sa: Set<string>; cue: string; t0: number; t1: number }[] = []
+  const aimed = new Map<string, { path: string; ids: Set<string> }>() // cue id → the nodes it targets
+  let current = '' // the cue being compiled
   const handed: [string, Segment][] = []
   const interrupts = new Set<Segment>() // set({ interrupt: true }) takes over a move still running on its track
   // camera.fit keeps framing its targets (the union of their boxes) until the next camera cue
@@ -332,11 +336,12 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   })
 
   const start: [number, number] = [W * 0.82, H * 0.86]
+  const named = src.cursors && Object.fromEntries(Object.entries(src.cursors).map(([k, v]) => [k, { color: v.color, label: v.label ?? k, ...(v.start && { start: v.start }) }]))
   // cursor actors: the default one ('cursor') and any named in src.cursors ('cursor.<name>'), each with its own
   // position, visibility and shape; a cue picks one with `who`
-  type Actor = { pos: [number, number]; shown: boolean; shape: string }
+  type Actor = { pos: [number, number]; shown: boolean; shape: string; ease?: { x: Ease; y: Ease } }
   const actors = new Map<string, Actor>([['cursor', { pos: [...start], shown: true, shape: 'arrow' }]])
-  for (const [k, v] of Object.entries(src.cursors ?? {})) actors.set(`cursor.${k}`, { pos: [...(v.start ?? start)], shown: false, shape: 'arrow' })
+  for (const [k, v] of Object.entries(src.cursors ?? {})) actors.set(`cursor.${k}`, { pos: [...(v.start ?? start)], shown: false, shape: 'arrow', ease: v.ease && typeof v.ease === 'object' && 'x' in v.ease ? v.ease : v.ease && { x: v.ease, y: v.ease } })
   let A = 'cursor', S = actors.get('cursor')!
   let cursor = S.pos
   let n = 0
@@ -344,6 +349,11 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   // Targets resolve by exact id, else by a unique id suffix, so a prop's refs keep working
   // wherever the prop is nested.
   const target = (id: string, path: string): Resolved | undefined => {
+    const node = resolveTarget(id, path)
+    if (node && current) { const a = aimed.get(current) ?? { path, ids: new Set<string>() }; a.ids.add(node.id); aimed.set(current, a) }
+    return node
+  }
+  const resolveTarget = (id: string, path: string): Resolved | undefined => {
     const exact = nodes.get(id)
     if (exact) return exact
     const tok = /^(.+)\.(w\d+(?:_2)?|c\d+)$/.exec(id) // a word (w3) or a letter (c3) of a text node, addressable before any reveal splits it
@@ -364,15 +374,17 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   // a translation written so far (tx/ty of the node and its ancestors) at t: the cursor aims where the node is drawn, not its slot
   const shift = (id: string, prop: 'tx' | 'ty', t: number) => {
     let sum = 0
-    for (let p: Resolved | undefined = nodes.get(id); p; p = parent.get(p.id)) {
-      const tr = tracks[`${p.id}:${prop}`]
-      if (!tr) continue
-      const segs = tr.segments.filter((x) => x.t0 <= t).sort((a, b) => a.t0 - b.t0), s = segs.at(-1)
-      if (!s) { sum += typeof tr.base === 'number' ? tr.base : 0; continue }
-      const from = (segs.at(-2)?.to ?? tr.base) as number, to = s.to as number
-      sum += t >= s.t1 || s.ease === 'step' ? to : from + (to - from) * easeAt(s.ease, (t - s.t0) / (s.t1 - s.t0))
-    }
+    for (let p: Resolved | undefined = nodes.get(id); p; p = parent.get(p.id)) sum += written(p.id, prop, t) ?? 0
     return sum
+  }
+  /** The value at t of a numeric track, as written so far (undefined: nothing has written it). */
+  const written = (id: string, prop: string, t: number): number | undefined => {
+    const tr = tracks[`${id}:${prop}`]
+    if (!tr) return undefined
+    const segs = tr.segments.filter((x) => x.t0 <= t).sort((a, b) => a.t0 - b.t0), s = segs.at(-1)
+    if (!s) return typeof tr.base === 'number' ? tr.base : 0
+    const from = (segs.at(-2)?.to ?? tr.base) as number, to = s.to as number
+    return t >= s.t1 || s.ease === 'step' ? to : from + (to - from) * easeAt(s.ease, (t - s.t0) / (s.t1 - s.t0))
   }
   const center = (node: Resolved, t: number, path: string) => {
     const g = geom(node, t)
@@ -385,8 +397,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     const dist = Math.hypot(to[0] - cursor[0], to[1] - cursor[1])
     if (dist < 1) return t
     const d = duration ?? Math.min(1100, Math.max(450, 350 + dist * 0.6))
-    write(A, 'x', { t0: t, t1: t + d, to: to[0], ease: motion }, id)
-    write(A, 'y', { t0: t, t1: t + d, to: to[1], ease: CURSOR_ARC }, id)
+    write(A, 'x', { t0: t, t1: t + d, to: to[0], ease: S.ease?.x ?? motion }, id)
+    write(A, 'y', { t0: t, t1: t + d, to: to[1], ease: S.ease?.y ?? CURSOR_ARC }, id)
     cursor[0] = to[0], cursor[1] = to[1]
     return t + d
   }
@@ -436,7 +448,9 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if ('wait' in cue) return t + cue.wait
     const id = `c${n++}`
     hits = []
+    current = id
     const end = action(cue, t, id, path)
+    current = ''
     // sound lands on the cue's moments of impact (recorded by the action), else its start
     for (const snd of [cue.sound ?? []].flat()) for (const h of hits.length ? hits : [t]) {
       const { delay = 0, voice, ...rest } = typeof snd === 'string' ? { voice: snd } : snd
@@ -557,6 +571,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           err('missing-state', `"${node.id}" has no state "${cue.state}" (has: ${Object.keys(states).join(', ') || 'none'})`, path)
           return t
         }
+        for (const [part, o] of Object.entries(states[cue.state] ?? {})) if (o.anchor && [o.width, o.height].every((v) => typeof v !== 'number')) err('set-anchor', `state "${cue.state}" of "${node.id}"${part && ` (${part})`}: anchor needs a numeric width or height`, path)
         // paint: tween each overridden paint prop to the state's value (or back to base for 'default')
         const paint = (o: StateOverride) => Object.fromEntries(PAINT_PROPS.filter((k) => k in o).map((k) => [k, o[k] as Value]))
         const parts = cue.state === 'default'
@@ -576,13 +591,15 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const a = target(cue.target, path), b = target(cue.to, path)
         if (!a || !b) return t
         const keyed = (n: Resolved): boolean => n.key !== undefined || n.children.some(keyed)
-        return (keyed(a) && keyed(b) ? keyedMorph : morph)(a, b, t, cue.duration ?? 900, cue.ease ?? motion, id, path)
+        const t1 = (keyed(a) && keyed(b) ? keyedMorph : morph)(a, b, t, cue.duration ?? 900, cue.ease ?? motion, id, path)
+        morphs.push({ a, b, sa: subtree(a), cue: id, t0: t, t1 })
+        return t1
       }
       case 'hold': {
         const node = target(cue.target, path)
         if (!node) return t
         const [ax, ay] = center(node, t, path), [bx, by] = center(node, t + cue.duration, path)
-        holds.push({ id: node.id, t0: t, t1: t + cue.duration })
+        holds.push({ id: node.id, t0: t, t1: t + cue.duration, ...(who && { cursor: A }) })
         cursor[0] += bx - ax, cursor[1] += by - ay // where the cursor is let go, for the moves after it
         write(A, 'x', { t0: t + cue.duration, t1: t + cue.duration, to: r3(cursor[0]), ease: 'step' }, id)
         write(A, 'y', { t0: t + cue.duration, t1: t + cue.duration, to: r3(cursor[1]), ease: 'step' }, id)
@@ -597,6 +614,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const d = cue.duration ?? 1100
         const ease = motion
         const land = cue.carry ? morph(a, b, at + 90, d, ease, id, path) : at + 90 + d
+        if (cue.carry) morphs.push({ a, b, sa: subtree(a), cue: id, t0: at + 90, t1: land })
         const [tx, ty] = center(b, land, path)
         write(A, 'x', { t0: at + 90, t1: land, to: tx, ease }, id)
         write(A, 'y', { t0: at + 90, t1: land, to: ty, ease }, id)
@@ -614,8 +632,15 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const prop = isActor ? cue.prop : SET_ALIAS[cue.prop] ?? cue.prop
         const known = node.id === 'camera' ? CAMERA_PROPS : isActor ? CURSOR_PROPS : NODE_PROPS
         if (!known.includes(prop)) { err('set-prop', `set: "${cue.prop}" is not an animatable property of ${node.id === 'camera' || node.id === 'cursor' ? node.id : 'a node'}; one of ${known.join(', ')}`, path); return t + d }
+        const sizeBefore = cue.anchor ? written(node.id, prop, t) : undefined
         const s = write(node.id, prop, { t0: t, t1: t + d, to: cue.to, ease: d ? cue.ease ?? 'inOut' : 'step' }, id)
         if (cue.interrupt) interrupts.add(s)
+        if (cue.anchor === 'center') { // the edge moves by half of what the size gains, on the same clock and ease
+          if ((prop !== 'bw' && prop !== 'bh') || typeof cue.to !== 'number') { err('set-anchor', `set: anchor goes with width or height, not "${cue.prop}"`, path); return t + d }
+          const nd = node as Resolved, edge = prop === 'bw' ? 'bx' : 'by', g = geom(nd, t).box, size = sizeBefore ?? g[BOX[prop]]
+          const e = write(nd.id, edge, { t0: t, t1: t + d, to: (written(nd.id, edge, t) ?? g[BOX[edge]]) + (size - cue.to) / 2, ease: s.ease }, id)
+          if (cue.interrupt) interrupts.add(e)
+        }
         return t + d
       }
       case 'cursor': {
@@ -674,6 +699,8 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
         const orbit = { yaw: cue.yaw ?? (cue.reset && tracks['camera:yaw'] ? 0 : undefined), pitch: cue.pitch ?? (cue.reset && tracks['camera:pitch'] ? 0 : undefined) }
         for (const [prop, to] of Object.entries(orbit)) if (to !== undefined) write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id)
         if (!cue.fit && !cue.reset) return t + d
+        const aim = (nodes: Resolved[]) => { const seg = write('camera', 'z', { t0: t, t1: t + d, to: 0, ease: cue.ease ?? motion }, id); cameraFit.add(seg); aims.push({ seg, nodes }) }
+        if (tracks['camera:z'] && !cue.raised) aim([]) // aim at the page again
         let view = { cx: W / 2, cy: H / 2, zoom: 1 }
         follow = undefined
         if (cue.fit) {
@@ -685,6 +712,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
           if (typeof cue.area === 'string' && !areaNode) return t
           const ab = areaNode && geom(areaNode, t).box
           follow = { cover: cue.cover, nodes: targets as Resolved[], pad: cue.pad ?? 48, maxZoom: cue.maxZoom ?? (cue.cover ? 100 : 2), area: ab ? [ab.x, ab.y, ab.w, ab.h] : cue.area as Follow['area'] }
+          if (cue.raised) aim(targets as Resolved[])
           view = framing(follow, (n) => geom(n, t + d)) // frame where the targets will be when the move lands
         }
         for (const [prop, to] of Object.entries(view)) cameraFit.add(write('camera', prop, { t0: t, t1: t + d, to, ease: cue.ease ?? motion }, id))
@@ -704,6 +732,31 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
     if (!geom(node, land).hidden) continue
     if (epochs.some((e) => e.t > f.t && e.t <= land + REVEAL_GRACE && e.boxes.get(node.id)?.hidden === false)) continue
     center(node, land, f.path)
+  }
+
+  // a raised aim: the height its targets are at when the move lands (a part rides its nearest layer)
+  // ponytail: one height per move; a target still rising after the landing isn't followed (set 'camera' 'z' alongside it)
+  const heightAt = (nd: Resolved | undefined, t: number): number => { for (let p = nd; p; p = parent.get(p.id)) if (p.z !== undefined || tracks[`${p.id}:z`]) return written(p.id, 'z', t) ?? p.z!; return 0 }
+  for (const { seg, nodes: ns } of aims) seg.to = r3(Math.max(0, ...ns.map((nd) => heightAt(nd, seg.t1))))
+
+  // During a morph the destination is what's drawn, so a cue aimed at the source (or a part of it) while it runs shows
+  // little or nothing: say so, and name the node to aim at.
+  const isMorph = new Set(morphs.map((mo) => mo.cue)) // (a morph back into it is not a mistake)
+  const cueOf = new Map(cues.map((q) => [q.id, q])) // (nor is a click just before it, still springing back)
+  for (const mo of morphs) {
+    const seen = new Set<string>()
+    for (const [key, tr] of Object.entries(tracks)) {
+      const nid = key.slice(0, key.lastIndexOf(':'))
+      if (!mo.sa.has(nid) && !mo.sa.has(nid.slice(0, nid.lastIndexOf('.')))) continue // (a word or letter split off a text part counts)
+      const laidOut = /:(vis|b[xywh])$/.test(key) // a state's relayout, not something aimed at the node (unless it was `set`)
+      for (const s of tr.segments) {
+        if (laidOut && cueOf.get(s.cue)?.action !== 'set') continue
+        const by = aimed.get(s.cue)
+        if (isMorph.has(s.cue) || seen.has(s.cue) || cueOf.get(s.cue)!.t0 < Math.round(mo.t0) || s.t0 >= Math.round(mo.t1) || !by || ![...by.ids].some((i) => mo.sa.has(i) || i === nid)) continue
+        seen.add(s.cue)
+        diagnostics.push({ level: 'warning', code: 'morph-source', message: `"${nid}" is animated at ${s.t0} ms while "${mo.a.id}" is morphing into "${mo.b.id}" (${Math.round(mo.t0)}–${Math.round(mo.t1)} ms): the morph draws "${mo.b.id}", so aim the cue there`, path: by.path })
+      }
+    }
   }
 
   // Tempo: one uniform time scale over everything the script produced (same as scaling every duration,
@@ -747,9 +800,9 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
 
   // a held cursor is let go where the node took it: patch the release (and the move after it) now that every track is known
   for (const h of holds) {
-    const xy = held({ tracks, scene, cursor: { start } }, h)
+    const xy = held({ tracks, scene, cursor: { start, named } }, h)
     ;(['x', 'y'] as const).forEach((k, i) => {
-      const segs = tracks[`cursor:${k}`].segments, j = segs.findIndex((s) => s.t0 === h.t1 && s.t1 === h.t1 && s.ease === 'step')
+      const segs = tracks[`${h.cursor ?? 'cursor'}:${k}`].segments, j = segs.findIndex((s) => s.t0 === h.t1 && s.t1 === h.t1 && s.ease === 'step')
       segs[j].to = r3(xy[i])
       if (segs[j + 1] && !segs[j + 1].v0) segs[j + 1].from = segs[j].to
     })
@@ -774,7 +827,7 @@ export function compile(source: Source, opts: CompileOptions): Compiled {
   for (const im of images) if (!existsSync(resolve(opts.baseDir, im))) diagnostics.push({ level: 'warning', code: 'missing-image', message: `image "${im}" not found in ${opts.baseDir}`, path: im })
   return {
     version: 1, size: src.size, fps: src.fps, duration, background: src.background, fonts: src.fonts, ...(images.length && { images }), ...(opts.layout && { layout: opts.layout }), ...(dir && { direction: dir }), ...(loop && { loop: true as const }),
-    poster: src.poster ?? Math.round(end), scene, ...(holds.length && { holds }), cursor: { start, ...(src.cursors && { named: Object.fromEntries(Object.entries(src.cursors).map(([k, v]) => [k, { color: v.color, label: v.label ?? k }])) }) }, tracks, cues, diagnostics,
+    poster: src.poster ?? Math.round(end), scene, ...(holds.length && { holds }), cursor: { start, ...(named && { named }) }, tracks, cues, diagnostics,
     ...(audio.length && { audio: audio.sort((a, b) => a.t - b.t) }),
   }
 }

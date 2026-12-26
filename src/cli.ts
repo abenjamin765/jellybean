@@ -94,8 +94,8 @@ if (args.includes('--mp4')) {
     : await renderMP4(c, `${out}/video.mp4`, baseDir, { fps, workers, width, onFrame: progress })
   process.stderr.write('\n')
 }
-// jank check on every MP4: frames that change far more than their neighbours (a pop, a flash, a jump) are listed
-if (report.mp4) report.jank = jank(`${out}/video.mp4`)
+// jank check on every MP4: frames that change far more than their neighbours (a pop, a flash, a jump) are listed, with the nodes that did it
+if (report.mp4) report.jank = jank(`${out}/video.mp4`, c, fps)
 for (const format of ['webm', 'mov'] as const) {
   if (!args.includes(`--${format}`)) continue
   report[format] = await renderVideo(c, `${out}/video.${format}`, baseDir, { format, fps, workers, width, onFrame: progress })
